@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тренажёр банксмена</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: рабочий тренажёр, как пульт ограничителя грузоподъёмности на кране
+   IDEA: площадка с мобильным краном; интерфейс — дисплей ОГП и карточки сигналов
+   PICTURE: 3D-сцена на весь экран, панели поверх
+   COLOUR and TYPE: сигнальный жёлтый #f5b800, графит #15181c, красный #e5383b; Barlow Condensed
+   LAYOUT: сцена full-bleed; слева сигналы, справа ОГП, снизу задание */
+:root{color-scheme:dark;--y:#f5b800;--ink:#eef0f2;--bg:#15181c;--pan:rgba(21,24,28,.86);--red:#e5383b;--grn:#3ccf6e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.pan{position:fixed;background:var(--pan);border:1px solid rgba(245,184,0,.35);border-radius:10px;padding:12px;backdrop-filter:blur(6px)}
+h1,h2{font-family:"Barlow Condensed",sans-serif;margin:0;letter-spacing:.01em}
+h1{font-size:22px;font-weight:800;color:var(--y)}
+h2{font-size:15px;font-weight:600;opacity:.8;margin:8px 0 6px}
+#sig{left:12px;top:12px;width:250px;max-height:calc(100% - 24px);overflow:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:600 14px Barlow,sans-serif;color:var(--ink);background:#262b31;border:1px solid #3a4148;border-radius:8px;min-height:44px;padding:6px 8px;cursor:pointer;text-align:left;line-height:1.15}
+button:hover{border-color:var(--y)}button:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+button.on{background:var(--y);color:#15181c;border-color:var(--y)}
+button kbd{float:right;font:12px Barlow;opacity:.6}
+button.stop{background:#3a1d1f;border-color:var(--red)}button.stop.on{background:var(--red);color:#fff}
+button.wide{grid-column:span 2}
+#ogp{right:12px;top:12px;width:250px;font-family:"Barlow Condensed",sans-serif}
+.row{display:flex;justify-content:space-between;font-size:17px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
+.row b{font-weight:600;white-space:nowrap}
+.bar{height:14px;background:#262b31;border-radius:7px;overflow:hidden;margin:8px 0 2px}
+.bar i{display:block;height:100%;width:0;background:var(--grn);transition:width .2s}
+#util{font-size:28px;font-weight:800}
+#lmi{color:var(--red);font-weight:800;min-height:20px}
+#task{left:50%;transform:translateX(-50%);bottom:12px;width:min(560px,calc(100% - 24px));text-align:center}
+#msg{font-size:16px}#score{font-size:13px;opacity:.75;margin-top:4px}
+.views{display:flex;gap:6px;margin-top:8px;justify-content:center;flex-wrap:wrap}
+.views button{min-height:36px;font-size:13px}
+#vrbox{margin-top:8px;font-size:12px;opacity:.75}
+#chk label{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:3px 0;cursor:pointer}#chk input{margin-top:2px;accent-color:#f5b800;flex:none;width:16px;height:16px}
+#rep{left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 24px));max-height:80%;overflow:auto;z-index:5}
+#rep table{width:100%;border-collapse:collapse;font-size:14px}#rep td{padding:4px 6px;border-bottom:1px solid #333}#rep .ok{color:#3ccf6e}#rep .bad{color:#ff6b6b}
+.sl label{display:block;font-size:13px;margin:4px 0}.sl select{width:100%;font:14px Barlow;min-height:36px;background:#262b31;color:var(--ink);border:1px solid #3a4148;border-radius:6px;margin-top:2px}
+#slInfo{font-size:13px;margin:4px 0 6px}.hint{font-size:12px;opacity:.75;margin-top:6px}.hint kbd{border:1px solid #555;border-radius:3px;padding:0 4px;margin:0 1px}
+#viol{font-size:13px;color:#ff8a8a;margin-top:4px;min-height:16px}
+#cur{font-family:"Barlow Condensed";font-size:24px;font-weight:800;color:var(--y);min-height:30px}
+details{font-size:13px;margin-top:8px}summary{cursor:pointer;color:var(--y)}
+details li{margin:3px 0}
+@media(max-width:820px){#sig{width:200px}#ogp{width:190px}.row{font-size:15px}#util{font-size:22px}}
+@media(max-width:600px){#sig{top:auto;bottom:118px;width:calc(50% - 18px);max-height:42%}#ogp{width:calc(50% - 18px);top:auto;bottom:118px}h1{font-size:18px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="pan" id="sig">
+  <h1>Тренажёр банксмена</h1>
+  <div id="cur">—</div>
+  <h2>Проверка перед подъёмом</h2>
+  <div id="chk"></div>
+  <h2>Сигналы крановщику</h2>
+  <div class="grid" id="btns"></div>
+  <h2>Стропальщик · строп</h2>
+  <div class="sl">
+    <label>2-ветвевой цепной строп, класс 8
+      <select id="slD"><option value="10">Ø10 мм · WLL 1 ветви 3,15 т</option><option value="13" selected>Ø13 мм · WLL 1 ветви 5,3 т</option><option value="16">Ø16 мм · WLL 1 ветви 8,0 т</option></select></label>
+    <label>Длина ветви
+      <select id="slL"><option value="2.5">2,5 м</option><option value="4" selected>4,0 м</option><option value="6">6,0 м</option></select></label>
+    <div id="slInfo"></div>
+  </div>
+  <div class="grid"><button class="wide" id="hookbtn">Застропить / отстропить <kbd>R</kbd></button></div>
+  <div class="hint">Банксмен ходит: <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> (в VR — ногами)</div>
+  <details><summary>Сигналы UK (Schedule 1 Part IX, SSSR 1996 · BS 7121)</summary>
+    <ul id="sigHelp"></ul>
+  </details>
+  <details><summary>Правила Line of Fire</summary>
+    <ul>
+      <li>Никогда не стоять под подвешенным грузом и в зоне его возможного падения (drop zone больше габарита груза).</li>
+      <li>Не стоять под стрелой и на пути перемещения груза.</li>
+      <li>Не входить в зону поворота противовеса (радиус хвоста LTM 1070-4.2 — 3,46 м + запас).</li>
+      <li>Не становиться между грузом и неподвижной конструкцией (защемление).</li>
+      <li>Быть всегда в поле зрения крановщика; один сигнальщик на операцию.</li>
+      <li>Перед первым движением — сигнал «Внимание / начало»; после работы — «Конец работы».</li>
+      <li>Угол ветви стропа к вертикали не более 60°; WLL стропа не меньше массы груза.</li>
+      <li>При нарушении крановщик останавливает движение и ждёт новых команд.</li>
+    </ul>
+  </details>
+</div>
+
+<div class="pan" id="ogp">
+  <h1>ОГП · Liebherr LTM 1070-4.2</h1>
+  <div class="row"><span>Вылет</span><b id="vR">—</b></div>
+  <div class="row"><span>Угол стрелы</span><b id="vA">—</b></div>
+  <div class="row"><span>Длина стрелы</span><b id="vL">—</b></div>
+  <div class="row"><span>Высота крюка</span><b id="vH">—</b></div>
+  <div class="row"><span>Поворот</span><b id="vS">—</b></div>
+  <div class="row"><span>Ветер / предел</span><b id="vWind">—</b></div>
+  <div class="row"><span>Груз на крюке</span><b id="vQ">—</b></div>
+  <div class="row"><span>Допустимо (SWL)</span><b id="vW">—</b></div>
+  <div class="bar"><i id="ubar"></i></div>
+  <div class="row" style="border:0"><span>Загрузка</span><b id="util">0%</b></div>
+  <div id="lmi"></div>
+  <div style="font:12px Barlow;opacity:.6;margin-top:6px">Таблица условная, по паспортным точкам (70 т на 2,5 м; 0,7 т на 48 м). Не для реального планирования подъёма.</div>
+</div>
+
+<div class="pan" id="rep" hidden>
+  <h1>Итог ассессмента</h1>
+  <div id="repBody"></div>
+  <div class="views"><button id="repCopy">Копировать отчёт</button><button id="repClose">Закрыть</button></div>
+</div>
+<div class="pan" id="task">
+  <div id="msg">Задание: застропите теплообменник 8 т и установите его на площадку эстакады ГПЗ (жёлтый квадрат).</div>
+  <div id="viol"></div>
+  <div id="score">Время 0:00 · жёстких посадок 0 · срабатываний ОГП 0 · аварийных стопов 0</div>
+  <div class="views">
+    <button data-v="bank">Вид банксмена</button><button data-v="cab">Из кабины</button><button data-v="free">Свободная камера</button><button id="repBtn">Итог</button><button id="reset">Сначала</button>
+  </div>
+  <div id="vrbox"></div>
+</div>
+
+<script type="module">
+{
+const THREE = await import('three');
+const {OrbitControls} = await import('three/addons/controls/OrbitControls.js');
+const {VRButton} = await import('three/addons/webxr/VRButton.js');
+const {XRHandModelFactory} = await import('three/addons/webxr/XRHandModelFactory.js');
+
+const $=id=>document.getElementById(id);
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.xr.enabled=true;
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xcfd8e0,120,420);
+const camera=new THREE.PerspectiveCamera(60,1,0.1,800);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);
+
+/* Небо */
+const skyGeo=new THREE.SphereGeometry(500,32,16);
+const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{},vertexShader:'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;void main(){float h=max(p.y,0.);vec3 c=mix(vec3(.84,.88,.91),vec3(.33,.55,.82),pow(h,.6));gl_FragColor=vec4(c,1.);}'});
+scene.add(new THREE.Mesh(skyGeo,skyMat));
+
+scene.add(new THREE.HemisphereLight(0xdbe8ff,0x7a6a55,.75));
+const sun=new THREE.DirectionalLight(0xfff1dc,2.2);
+sun.position.set(-40,70,30);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:1,far:200});
+scene.add(sun);
+
+/* Земля: процедурная текстура гравия */
+function noiseTex(base,spread,size=256,rep=40){
+  const cv=document.createElement('canvas');cv.width=cv.height=size;const g=cv.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,size,size);
+  for(let i=0;i<size*size/6;i++){const v=Math.random()*spread-spread/2;g.fillStyle=`rgba(${v>0?255:0},${v>0?255:0},${v>0?255:0},${Math.abs(v)/255})`;g.fillRect(Math.random()*size,Math.random()*size,1+Math.random()*2,1+Math.random()*2);}
+  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshStandardMaterial({map:noiseTex('#8a7d6b',90),roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const M=(c,r=.6,m=.1)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const yel=M(0xf5b800,.45,.2),dark=M(0x22262b,.7,.3),steel=M(0x8e969e,.4,.7),blk=M(0x111111,.9),glass=M(0x9fc4d8,.1,.5),red=M(0xc8102e,.5,.2),conc=M(0xb9b3a8,.95,0);
+function box(w,h,d,mat,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m;}
+function cyl(r,h,mat,parent=scene){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,20),mat);m.castShadow=true;parent.add(m);return m;}
+
+/* Полосатая текстура для аутригеров */
+const stripeCv=document.createElement('canvas');stripeCv.width=64;stripeCv.height=16;{const g=stripeCv.getContext('2d');g.fillStyle='#f5b800';g.fillRect(0,0,64,16);g.fillStyle='#111';for(let i=-16;i<64;i+=16){g.beginPath();g.moveTo(i,16);g.lineTo(i+8,16);g.lineTo(i+16,0);g.lineTo(i+8,0);g.fill();}}
+const stripeTex=new THREE.CanvasTexture(stripeCv);stripeTex.wrapS=THREE.RepeatWrapping;stripeTex.repeat.set(3,1);stripeTex.colorSpace=THREE.SRGBColorSpace;
+const stripe=new THREE.MeshStandardMaterial({map:stripeTex,roughness:.5});
+
+/* ====== Мобильный кран Liebherr LTM 1070-4.2 — по габаритному чертежу паспорта (мм → м) ======
+   ось поворота в начале координат; шасси 10 113, оси от переднего края 2784/1650/2050/1650, свес 1979,
+   ширина 2550, колея 2100, шины 445/95 R25, опоры +5326 / −2665 × 6300, радиус хвоста 3460 */
+const crane=new THREE.Group();scene.add(crane);
+const FRONT=6.759,REAR=-3.354,AXL=[3.975,2.325,0.275,-1.375];
+const grey2=M(0x969ba0,.45,.5),chrome=M(0xd2d6dc,.12,1);
+function bxa(x0,x1,y0,y1,z0,z1,mat,parent){return box(x1-x0,y1-y0,z1-z0,mat,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,parent);}
+function prismXY(pts,z0,w,mat,parent){const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:false});const m=new THREE.Mesh(g,mat);m.position.z=z0;m.castShadow=m.receiveShadow=true;parent.add(m);return m;}
+bxa(REAR+.3,FRONT-.3,.45,1.25,-1,1,dark,crane);                 // рама
+bxa(REAR,4.896,1.25,1.55,-1.275,1.275,dark,crane);
+bxa(REAR,4.896,1.55,1.866,-1.275,1.275,yel,crane);              // настил (E = 1866)
+bxa(REAR-.02,4.916,1.42,1.48,-1.29,1.29,grey2,crane);
+prismXY([[4.9,1.25],[FRONT,1.25],[FRONT,1.95],[6.64,2.8],[6.38,2.95],[4.9,2.95]],-1.275,2.55,yel,crane);   // кабина водителя
+prismXY([[6.72,2.0],[6.8,2.0],[6.66,2.78],[6.58,2.78]],-1.15,2.3,glass,crane);
+bxa(5.2,6.35,2.05,2.8,1.27,1.3,glass,crane);bxa(5.2,6.35,2.05,2.8,-1.3,-1.27,glass,crane);
+bxa(6.25,6.75,2.93,2.98,-1.25,1.25,dark,crane);
+bxa(FRONT-.15,FRONT+.17,.55,1.25,-1.25,1.25,dark,crane);bxa(FRONT+.005,FRONT+.025,1.35,1.85,-.9,.9,dark,crane);
+for(const z of[-.95,.95]){const l=cyl(.11,.03,M(0xfff8dc,.2,0),crane);l.rotation.z=Math.PI/2;l.position.set(FRONT+.18,.95,z);}
+for(const s of[-1,1]){bxa(6.45,6.53,2.15,2.7,s*1.55,s*1.67,dark,crane);bxa(5.35,6.05,.45,1.2,s*1.275,s*1.305,dark,crane);bxa(.65,2.0,.55,1.2,s*1.0,s*1.25,dark,crane);}
+bxa(REAR-.05,REAR+.55,1.25,2.2,-1.22,1.22,grey2,crane);
+for(const x of AXL)for(const z of[-1.05,1.05]){const t=cyl(.74,.445,blk,crane);t.rotation.x=Math.PI/2;t.position.set(x,.74,z);const r=cyl(.42,.46,grey2,crane);r.rotation.x=Math.PI/2;r.position.set(x,.74,z);}
+for(const x of[5.326,-2.665])for(const s of[-1,1]){bxa(x-.2,x+.2,1.0,1.32,s>0?1.0:-2.95,s>0?2.95:-1.0,stripe,crane);const j=cyl(.13,1.0,chrome,crane);j.position.set(x,.6,s*3.15);const hsg=cyl(.19,.25,yel,crane);hsg.position.set(x,1.12,s*3.15);bxa(x-.25,x+.25,0,.1,s*3.15-.25,s*3.15+.25,conc,crane);}
+const upper=new THREE.Group();crane.add(upper);
+{const r=cyl(1.2,.24,dark,upper);r.position.y=1.986;}
+bxa(-2.3,1.7,2.1,2.72,-1.1,1.1,yel,upper);
+bxa(-3.42,-2.27,2.1,3.1,-1.2,1.2,grey2,upper);bxa(-3.3,-2.35,3.1,3.38,-1.05,1.05,grey2,upper);   // противовес 10,7 + 3,8 т
+{const w=cyl(.32,1.0,dark,upper);w.rotation.x=Math.PI/2;w.position.set(-1.75,3.05,.45);}
+prismXY([[-.1,2.25],[1.55,2.25],[1.85,2.95],[1.62,3.95],[-.1,3.95]],-1.27,.95,yel,upper);        // кабина крановщика слева
+prismXY([[1.86,2.98],[1.92,2.98],[1.69,3.88],[1.63,3.88]],-1.21,.83,glass,upper);
+bxa(.05,1.5,2.55,3.8,-1.3,-1.27,glass,upper);
+const boomPivot=new THREE.Group();boomPivot.position.set(-2.0,3.2,.45);upper.add(boomPivot);
+function oval(len,w,h,mat,parent){const g=new THREE.CylinderGeometry(.5,.5,len,24);g.rotateZ(Math.PI/2);const m=new THREE.Mesh(g,mat);m.scale.set(1,h,w);m.castShadow=true;parent.add(m);return m;}
+// стрела: основание + 5 телескопических секций, 11–50 м
+const SEC=[oval(10.9,.86,.95,yel,boomPivot)];SEC[0].position.x=-.6+5.45;
+for(let i=1;i<=5;i++){const m=oval(10.6,.86-i*.065,.95-i*.07,yel,boomPivot);m.position.x=-.4+5.3;m.userData.b=-.4+5.3;SEC.push(m);}
+SEC[0].userData.b=4.85;
+{const jb=new THREE.Group();jb.position.set(.8,0,.69);boomPivot.add(jb);for(const y of[.38,-.1])for(const z of[-.13,.13])box(8.6,.07,.07,yel,4.3,y,z,jb);for(let k=0;k<11;k++)box(.05,.6,.05,yel,k*.86,.14,0,jb).rotation.z=.5;}
+const headG=new THREE.Group();boomPivot.add(headG);
+bxa(0,.85,-.42,.44,-.4,.4,yel,headG);
+for(let k=0;k<5;k++){const sv=cyl(.46,.06,dark,headG);sv.rotation.x=Math.PI/2;sv.position.set(.5,-.1,-.3+k*.15);}
+const chevCv=document.createElement('canvas');chevCv.width=64;chevCv.height=64;{const g=chevCv.getContext('2d');g.fillStyle='#c8102e';g.fillRect(0,0,64,64);g.fillStyle='#fff';for(let i=-64;i<64;i+=22){g.beginPath();g.moveTo(i,64);g.lineTo(i+11,64);g.lineTo(i+43,0);g.lineTo(i+32,0);g.fill();}}
+const chev=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(chevCv),roughness:.5});
+bxa(.86,.88,-.25,.35,-.36,.36,chev,headG);
+const sheave=headG;
+const ram=new THREE.Group();upper.add(ram);
+const ramB=oval(1,.52,.52,yel,ram),ramR=oval(1,.34,.34,chrome,ram);
+const cabCam=new THREE.Object3D();cabCam.position.set(1.2,3.45,-.8);upper.add(cabCam);
+
+/* Крюк, канат, стропы */
+const hook=new THREE.Group();scene.add(hook);
+box(.42,.95,.7,chev,0,0,0,hook);for(let k=0;k<3;k++){const sv=cyl(.3,.05,dark,hook);sv.rotation.x=Math.PI/2;sv.position.set(0,.22,-.15+k*.15);}
+const hk=new THREE.Mesh(new THREE.TorusGeometry(.22,.07,8,16,Math.PI*1.4),steel);hk.position.y=-.7;hook.add(hk);
+const lineMat=new THREE.LineBasicMaterial({color:0x222222});
+const rope=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),lineMat);scene.add(rope);
+const slings=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(Array(8).fill(0).map(()=>new THREE.Vector3())),new THREE.LineBasicMaterial({color:0x2b6cff}));scene.add(slings);
+
+/* Груз: горизонтальный сосуд (теплообменник) 8 т на сёдлах */
+const vesMat=M(0xdfe3e6,.35,.55),primer=M(0x9b3b2f,.7,.2);
+const load=new THREE.Group();scene.add(load);
+{const sh=cyl(1.1,5.2,vesMat,load);sh.rotation.z=Math.PI/2;sh.position.y=.2;
+ for(const s of[-1,1]){const h=new THREE.Mesh(new THREE.SphereGeometry(1.1,20,12,0,Math.PI*2,0,Math.PI/2),vesMat);h.scale.y=.45;h.rotation.z=-s*Math.PI/2;h.position.set(s*2.6,.2,0);h.castShadow=true;load.add(h);
+   box(.35,1.0,2.0,primer,s*1.6,-.85,0,load);}
+ for(const x of[-1.2,0.8]){const n=cyl(.22,.6,steel,load);n.position.set(x,1.5,0);const f=cyl(.38,.08,steel,load);f.position.set(x,1.8,0);}
+ for(const s of[-1,1]){const l=cyl(.12,.25,M(0xf5b800),load);l.position.set(s*2.2,1.38,0);}}
+const LOAD_H=2.6,LOAD_T=8,LMIN=11,LMAX=50;
+
+/* Площадка подачи — эстакада трубопроводов с площадкой обслуживания */
+const tgtAng=2.15,tgtR=24,PLAT_H=9;
+const tgt=new THREE.Vector3(Math.cos(tgtAng)*tgtR,0,-Math.sin(tgtAng)*tgtR);
+const bld=new THREE.Group();bld.position.copy(tgt);scene.add(bld);
+const pipeMats=[M(0xc9ccd0,.35,.6),M(0x6d8fb3,.45,.4),M(0xd9b44a,.5,.3),M(0x7b9a6a,.5,.3)];
+for(const x of [-5,0,5])for(const z of [-5,0,5])box(.5,PLAT_H,.5,steel,x,PLAT_H/2,z,bld);
+for(const y of[4.5,6.5])for(const z of[-5,0,5])box(10.5,.35,.3,steel,0,y,z,bld);
+for(let i=0;i<6;i++){const p=cyl(.25+.08*(i%3),40,pipeMats[i%4],bld);p.rotation.z=Math.PI/2;p.position.set(-12,4.9+(i>2?2:0),-4+i%3*1.1);}
+box(11,.4,11,conc,0,PLAT_H-.2,0,bld);
+for(const s of [-5.4,5.4]){box(11,.9,.08,M(0xf5b800),0,PLAT_H+.5,s,bld);box(.08,.9,11,M(0xf5b800),s,PLAT_H+.5,0,bld);}
+const pad=new THREE.Mesh(new THREE.PlaneGeometry(7,3.5),new THREE.MeshBasicMaterial({color:0xf5b800,transparent:true,opacity:.75}));
+pad.rotation.x=-Math.PI/2;pad.position.set(0,PLAT_H+.01,0);bld.add(pad);
+const PLAT={x:tgt.x,z:tgt.z,half:5.5,top:PLAT_H};
+const pickup=new THREE.Vector3(15,0,2);
+const pk=new THREE.Mesh(new THREE.PlaneGeometry(8,4.5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35}));pk.rotation.x=-Math.PI/2;pk.position.set(pickup.x,.02,pickup.z);scene.add(pk);
+
+/* ====== Стройплощадка ГПЗ ====== */
+const G=(x,z,ry=0)=>{const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);return g;};
+const asph=M(0x3d3f42,.95,0),white=M(0xeeeeea,.6,.1),grey=M(0x9aa3ab,.6,.5),insul=M(0xbfc4c8,.3,.7);
+// дороги
+box(260,.05,9,asph,0,.03,32);box(9,.05,260,asph,-26,.03,0);
+for(let x=-125;x<125;x+=8)box(3,.06,.2,white,x,.04,32);
+// основная эстакада трубопроводов (вдоль оси X)
+function rack(x0,z0,len,h,ry){const g=G(x0,z0,ry);
+  for(let x=0;x<=len;x+=6){for(const z of[-3,3])box(.45,h,.45,steel,x,h/2,z,g);box(.4,.4,6.6,steel,x,h*.6,0,g);box(.4,.4,6.6,steel,x,h,0,g);}
+  for(let i=0;i<8;i++){const p=cyl(.22+.1*(i%4),len,pipeMats[i%4],g);p.rotation.z=Math.PI/2;p.position.set(len/2,(i<4?h*.6:h)+.4,-2.4+(i%4)*1.5);}
+  for(let x=3;x<len;x+=12)box(5,1.6,6,grey,x,h+1.6,0,g);   // АВО (аппараты воздушного охлаждения)
+  return g;}
+rack(-110,-48,96,8,0);rack(-14,-48,0.1,8,0);rack(-60,-20,70,7,Math.PI/2);
+// ректификационные колонны с площадками и лестницами
+function column(x,z,r,h){const g=G(x,z);const c=cyl(r,h,insul,g);c.position.y=h/2;
+  const top=new THREE.Mesh(new THREE.SphereGeometry(r,20,10,0,Math.PI*2,0,Math.PI/2),insul);top.position.y=h;g.add(top);
+  box(r*2.6,1.2,r*2.6,conc,0,.6,0,g);
+  for(let y=6;y<h;y+=7){const ring=new THREE.Mesh(new THREE.TorusGeometry(r+.8,.08,6,28),M(0xf5b800));ring.rotation.x=Math.PI/2;ring.position.y=y+1;g.add(ring);
+    const pl=new THREE.Mesh(new THREE.RingGeometry(r,r+.9,28),grey);pl.rotation.x=-Math.PI/2;pl.position.y=y;g.add(pl);}
+  box(.5,h,.08,M(0xf5b800),0,h/2,r+.5,g);return g;}
+column(-48,-30,2.2,42);column(-40,-36,1.6,34);column(-55,-38,2.6,48);column(-36,-26,1.3,26);
+// строительные леса на колонне
+{const g=G(-36,-26);for(let y=0;y<24;y+=2)for(let a=0;a<8;a++){const an=a/8*Math.PI*2,r=2.6;box(.06,2,.06,M(0x8a8f96,.5,.7),Math.cos(an)*r,y+1,Math.sin(an)*r,g);if(y%4===0)box(2.1,.06,.3,M(0xc49a5a,.8),Math.cos(an)*r,y,Math.sin(an)*r,g).rotation.y=-an+Math.PI/2;}}
+// шаровые резервуары СУГ
+for(const [x,z] of [[45,-42],[66,-42],[87,-42]]){const g=G(x,z);const s=new THREE.Mesh(new THREE.SphereGeometry(7.5,32,20),white);s.position.y=11;s.castShadow=true;g.add(s);
+  for(let a=0;a<8;a++){const an=a/8*Math.PI*2;const l=cyl(.35,11,grey,g);l.position.set(Math.cos(an)*6.8,5.5,Math.sin(an)*6.8);}
+  box(.4,19,.4,M(0xf5b800),0,9.5,-7.8,g);}
+// вертикальные резервуары
+for(const [x,z,r,h] of [[-70,70,13,14],[-35,78,11,13],[20,80,9,11]]){const t=cyl(r,h,white,G(x,z));t.position.y=h/2;const rim=new THREE.Mesh(new THREE.TorusGeometry(r,.15,6,40),M(0xf5b800));rim.rotation.x=Math.PI/2;rim.position.set(x,h+.8,z);scene.add(rim);}
+// факельная установка
+{const g=G(105,70);const f=cyl(.9,75,M(0xb5b9bd,.4,.6),g);f.position.y=37.5;
+ for(let a=0;a<3;a++){const an=a/3*Math.PI*2;const w=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,60,0),new THREE.Vector3(Math.cos(an)*25,0,Math.sin(an)*25)]),lineMat);g.add(w);}
+ const fl=new THREE.Mesh(new THREE.ConeGeometry(1.4,6,12),new THREE.MeshBasicMaterial({color:0xff8a1f,transparent:true,opacity:.85}));fl.position.y=78.5;g.add(fl);scene.userData.flame=fl;}
+// склад трубных секций и металлоконструкций рядом с зоной строповки
+for(let row=0;row<3;row++)for(let i=0;i<5-row;i++){const p=cyl(.45,9,primer);p.rotation.x=Math.PI/2;p.position.set(24+i*.95+row*.47,.45+row*.82,-6);}
+for(let i=0;i<4;i++)box(10,.35,.3,M(0x5d6b78,.6,.5),24,.2+i*.36,-11+i*.05);
+for(const [x,z] of [[22,10],[26,12]]){box(.3,.25,2.2,M(0x6b4f2a,.9),x,.12,z);box(.3,.25,2.2,M(0x6b4f2a,.9),x+3,.12,z);}
+// бытовки и офис строительства
+for(let i=0;i<5;i++){const g=G(-95+i*7,52);box(6,2.7,2.5,white,0,1.35,0,g);box(1.4,.9,.05,glass,-1.5,1.6,1.27,g);box(1.4,.9,.05,glass,1.5,1.6,1.27,g);box(.9,2,.05,M(0x2f6690),0,1,1.27,g);}
+{const g=G(-95,45);box(10,2.7,3,white,0,4.1,0,g);box(10,2.7,3,white,0,1.35,0,g);box(8,.9,.05,glass,0,4.3,1.52,g);}
+// осветительные мачты
+for(const [x,z] of [[30,25],[-20,20],[35,-25],[-10,-60]]){const g=G(x,z);cyl(.12,12,grey,g).position.y=6;box(2.4,.8,.3,M(0x222222),0,12.2,0,g);box(1.5,.8,1.5,M(0xf5b800),0,.4,0,g);}
+// опасная зона поворота платформы крана: столбики с лентой
+{const pts=[];for(let a=0;a<=24;a++){const an=a/24*Math.PI*2;const x=Math.cos(an)*7.5,z=Math.sin(an)*7.5;pts.push(new THREE.Vector3(x,.9,z));const s=cyl(.04,.9,M(0xff6a00));s.position.set(x,.45,z);}
+ scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xe5383b})));}
+// тягач с трейлером, экскаватор
+{const g=G(8,32,0);box(3,2.8,2.5,M(0x2f6690),-5,1.9,0,g);box(10,.4,2.5,grey,2,1.1,0,g);for(const x of[-5,-3,4,6])for(const z of[-1.1,1.1]){const w=cyl(.5,.4,blk,g);w.rotation.x=Math.PI/2;w.position.set(x,.5,z);}}
+{const g=G(-12,14,0.6);box(3,1,2.5,blk,0,.5,0,g);box(2.6,1.5,2.4,yel,0,1.8,0,g);const a=box(5,.4,.4,yel,2.6,2.8,0,g);a.rotation.z=.5;const b=box(3,.35,.35,yel,5.3,2.1,0,g);b.rotation.z=-1.1;}
+// конусы вдоль проезда
+for(let i=0;i<20;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(.22,.7,12),M(0xff6a00));c.position.set(-20+i*4,.35,27);c.castShadow=true;scene.add(c);}
+// ветроуказатель
+{const g=G(12,-14);cyl(.06,8,grey,g).position.y=4;const s=new THREE.Mesh(new THREE.ConeGeometry(.35,1.6,10,1,true),M(0xff6a00));s.rotation.z=Math.PI/2;s.position.set(.9,7.8,0);g.add(s);}
+// ограждение площадки
+for(let x=-125;x<=125;x+=5){box(.1,2,.1,steel,x,1,-120);box(.1,2,.1,steel,x,1,120);box(.1,2,.1,steel,-125,1,x);box(.1,2,.1,steel,125,1,x);}
+for(const [w,d,x,z] of [[250,.03,0,-120],[250,.03,0,120],[.03,250,-125,0],[.03,250,125,0]])box(w,1.8,d,M(0x9aa3ab,.8,.3),x,1.1,z);
+const banksman=new THREE.Group();scene.add(banksman);window.BM=banksman;
+box(.5,1.0,.3,M(0xff8c1a),0,1.25,0,banksman);box(.42,.8,.25,dark,0,.4,0,banksman);
+const hd=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),M(0xffffff));hd.position.y=1.95;banksman.add(hd);
+
+/* Посторонний рабочий для проверки реакции банксмена */
+const npc=new THREE.Group();scene.add(npc);npc.visible=false;window.NPC=npc;
+box(.5,1.0,.3,M(0x2f6690),0,1.25,0,npc);box(.42,.8,.25,dark,0,.4,0,npc);
+{const h=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),M(0xf5b800));h.position.y=1.95;npc.add(h);}
+/* ====== Состояние крана ====== */
+const S={};window.S=S;
+function reset(){
+  Object.assign(S,{slew:0.12,luff:THREE.MathUtils.degToRad(46),L:20,rope:9,
+    rate:{hoist:0,slew:0,luff:0,tele:0},cmd:'stop',pending:null,pendT:0,
+    hookPos:null,hookVel:new THREE.Vector2(),attached:false,
+    loadPos:pickup.clone().setY(0),loadVy:0,
+    t:0,started:false,hard:0,lmi:0,estop:0,lmiOn:false,done:false,placeLoad:true,
+    startGiven:false,viol:0,violLog:[],violActive:{},slingFail:false,
+    chk:{},vc:{},wind:5,liftOff:null,trialOK:false,trialHold:0,npcT:null,npcIn:null,usedStart:false,usedEnd:false});
+  document.querySelectorAll('#chk input').forEach(i=>i.checked=false);$('rep').hidden=true;npc.visible=false;
+  banksman.position.copy(BANK);
+  setCmd('stop',true);msg('Задание: застропите теплообменник 8 т и установите его на площадку эстакады ГПЗ (жёлтый квадрат).');
+}
+const SIG=[
+ ['start','Внимание / начало','B','Обе руки вытянуты горизонтально в стороны, ладони вперёд'],
+ ['hoist','Подъём (Raise)','Q','Правая рука вверх, указательный палец вверх, медленный круг'],
+ ['lower','Опускание (Lower)','A','Правая рука вниз, ладонь внутрь, медленный круг'],
+ ['slewL','Поворот влево','←','Рука/предплечье указывает направление поворота'],
+ ['slewR','Поворот вправо','→','Рука/предплечье указывает направление поворота'],
+ ['boomUp','Стрела вверх (Jib up)','W','Другая рука на голове; рука в сторону, большой палец вверх, движение вверх'],
+ ['boomDn','Стрела вниз (Jib down)','S','Другая рука на голове; рука в сторону, большой палец вниз, движение вниз'],
+ ['teleOut','Выдвинуть стрелу','E','Другая рука на голове; рука вперёд, ладонь вверх, движение вверх'],
+ ['teleIn','Втянуть стрелу','D','Другая рука на голове; рука вперёд, ладонь вниз, движение вниз'],
+ ['stop','Стоп','Пробел','Правая рука поднята, ладонь вперёд'],
+ ['estop','Опасность / аварийный стоп','X','Обе руки подняты вверх, ладони вперёд'],
+ ['end','Конец работы','N','Руки сцеплены на уровне груди']];
+const NAMES=Object.fromEntries(SIG.map(s=>[s[0],s[1]]));
+const CHECKS=[['plan','Брифинг по плану подъёма и RAMS проведён'],['sling','Строп осмотрен: бирка, WLL, отметка о тщательной проверке (LOLER, ≤ 6 мес)'],['zone','Опасная зона ограждена, посторонних нет'],['wind','Ветер проверен по анемометру'],['outr','Опоры выдвинуты, под башмаками подкладки'],['tag','Оттяжки закреплены на грузе'],['radio','Связь с крановщиком проверена'],['ppe','Отличительный жилет сигнальщика, каска, перчатки']];
+$('chk').innerHTML=CHECKS.map(c=>'<label><input type="checkbox" data-c="'+c[0]+'">'+c[1]+'</label>').join('');
+$('chk').addEventListener('change',e=>{const c=e.target.dataset.c;if(c)S.chk[c]=e.target.checked;});
+const WIND_LIM=9.0; /* предел ветра по плану подъёма сценария */
+const MOTION=['hoist','lower','slewL','slewR','boomUp','boomDn','teleOut','teleIn'];
+$('sigHelp').innerHTML=SIG.map(x=>'<li><b>'+x[1]+'</b> — '+x[3]+'</li>').join('');
+$('btns').innerHTML=SIG.map(([k,n,key])=>`<button data-k="${k}" title="${SIG.find(x=>x[0]===k)[3]}" class="${k==='stop'||k==='estop'?'stop':''} ${k==='estop'||k==='start'?'wide':''}">${n}<kbd>${key}</kbd></button>`).join('');
+$('btns').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCmd(b.dataset.k);});
+const KEYS={KeyB:'start',KeyN:'end',KeyQ:'hoist',KeyA:'lower',ArrowLeft:'slewL',ArrowRight:'slewR',KeyW:'boomUp',KeyS:'boomDn',KeyE:'teleOut',KeyD:'teleIn',Space:'stop',KeyX:'estop'};
+const WALK={KeyI:1,KeyJ:1,KeyK:1,KeyL:1},held={};
+addEventListener('keydown',e=>{if(WALK[e.code]){held[e.code]=1;return;}if(KEYS[e.code]){e.preventDefault();setCmd(KEYS[e.code]);}if(e.code==='KeyR')toggleHook();});
+addEventListener('keyup',e=>{delete held[e.code];});
+$('hookbtn').onclick=toggleHook;$('reset').onclick=reset;
+
+function setCmd(k,silent){
+  if(k==='start'){const miss=CHECKS.filter(c=>!S.chk[c[0]]).map(c=>c[1]);
+    if(miss.length){violation('checklist','Не выполнена проверка перед подъёмом: '+miss[0]+(miss.length>1?' (и ещё '+(miss.length-1)+')':''));return;}
+    if(S.wind>WIND_LIM){violation('wind','Ветер '+S.wind.toFixed(1)+' м/с выше предела '+WIND_LIM+' м/с — подъём не начинать.');return;}
+    S.startGiven=true;S.usedStart=true;msg('Крановщик: сигнал «Внимание» принят, готов к работе.');k='stop';}
+  else if(k==='end'){S.startGiven=false;S.usedEnd=true;if(S.done)setTimeout(report,400);msg('Крановщик: работа окончена. Для новых движений — снова «Внимание / начало».');k='stop';}
+  else if(MOTION.includes(k)&&!S.startGiven){violation('nostart','Нет сигнала «Внимание / начало» — крановщик не начинает движение.');return;}
+  else if(MOTION.includes(k)){const v=lofCheck();if(v){violation(v[0],v[1]);return;}}
+  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+  $('cur').textContent=NAMES[k]||'—';
+  if(k==='estop'){S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;if(!silent)S.estop++;return;}
+  S.pending=k;S.pendT=0.6;  // реакция крановщика
+}
+function msg(t){$('msg').textContent=t;}
+function violation(code,text){
+  const t=S.t||0;if(S.violActive[code]&&t-S.violActive[code]<4)return;S.violActive[code]=t;
+  S.viol++;S.vc[code]=(S.vc[code]||0)+1;S.violLog.unshift(fmt(t)+' '+text);S.violLog=S.violLog.slice(0,3);
+  $('viol').textContent='Нарушение: '+text;msg('Крановщик остановил движение: '+text);
+  S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;
+  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k==='stop'));$('cur').textContent='Стоп';
+}
+/* ====== Строп: EN 818-4, класс 8, 2 ветви; ветви крепятся к проушинам ±2,2 м ====== */
+const WLL1={10:3.15,13:5.3,16:8.0},LUG=2.2;
+function sling(){const d=+$('slD').value,len=+$('slL').value;const beta=len>LUG?Math.asin(LUG/len)*180/Math.PI:90;
+  const k=beta<=45?1.4:beta<=60?1.0:0;return{d,len,beta,wll:WLL1[d]*k,drop:len>LUG?Math.sqrt(len*len-LUG*LUG):0};}
+function slingInfo(){const g=sling();const ok=g.beta<=60&&g.wll>=LOAD_T;
+  $('slInfo').innerHTML='Угол ветви к вертикали <b>'+g.beta.toFixed(0)+'°</b> · WLL стропа <b>'+(g.beta>60?'запрещено (>60°)':g.wll.toFixed(2)+' т')+'</b> · груз '+LOAD_T+' т — '+(ok?'<span style="color:#3ccf6e">годится</span>':'<span style="color:#ff6b6b">не годится</span>');}
+$('slD').onchange=slingInfo;$('slL').onchange=slingInfo;
+let SD=3.2;
+/* ====== Line of Fire: позиция банксмена ====== */
+const SLEWC=new THREE.Vector2(0,0);
+function bankXZ(){if(renderer.xr.isPresenting){const p=new THREE.Vector3();camera.getWorldPosition(p);return new THREE.Vector2(p.x,p.z);}return new THREE.Vector2(banksman.position.x,banksman.position.z);}
+function segDist(p,a,b){const ab=b.clone().sub(a),t=THREE.MathUtils.clamp(p.clone().sub(a).dot(ab)/ab.lengthSq(),0,1);return p.distanceTo(a.clone().add(ab.multiplyScalar(t)));}
+function lofCheck(){
+  if(!S.hookPos)return null;
+  const b=bankXZ(),hk=new THREE.Vector2(S.hookPos.x,S.hookPos.z),ld=new THREE.Vector2(S.loadPos.x,S.loadPos.z);
+  const susp=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.05;
+  if(b.distanceTo(SLEWC)<4.6)return['tail','Вы в зоне поворота противовеса (радиус хвоста 3,46 м).'];
+  if(susp&&b.distanceTo(ld)<4.5)return['drop','Вы в зоне падения подвешенного груза (drop zone).'];
+  if(b.distanceTo(hk)<2.0)return['hook','Вы под крюком / на пути груза.'];
+  if(segDist(b,SLEWC,hk)<1.6)return['boom','Вы под стрелой.'];
+  const nearPlat=Math.abs(b.x-PLAT.x)<PLAT.half+1.6&&Math.abs(b.y-PLAT.z)<PLAT.half+1.6;
+  if(susp&&nearPlat&&b.distanceTo(ld)<8)return['pinch','Вы между грузом и неподвижной конструкцией (защемление).'];
+  const cab=new THREE.Vector3();cabCam.getWorldPosition(cab);const c2=new THREE.Vector2(cab.x,cab.z);
+  if(b.distanceTo(c2)>55)return['sight','Крановщик вас не видит: слишком далеко.'];
+  const pc=new THREE.Vector2(PLAT.x,PLAT.z);if(segDist(pc,c2,b)<PLAT.half-0.5&&b.distanceTo(pc)>PLAT.half)return['sight','Крановщик вас не видит: обзор закрыт эстакадой.'];
+  return null;
+}
+
+/* Таблица грузоподъёмности — условная аппроксимация по паспортным точкам LTM 1070-4.2:
+   70 т на вылете 2.5 м, 0.7 т на 48 м при стреле 50 м, балласт 14.5 т. Не для реального планирования! */
+function swl(R,L){if(R>48)return 0;const f=1-0.875*Math.pow((L-LMIN)/(LMAX-LMIN),1.5);return Math.min(70,70*Math.pow(2.5/Math.max(R,2.5),0.85))*f;}
+
+function surfaceAt(x,z){return(Math.abs(x-PLAT.x)<PLAT.half&&Math.abs(z-PLAT.z)<PLAT.half)?PLAT.top:0;}
+
+const tip=new THREE.Vector3(),tmp=new THREE.Vector3();
+function toggleHook(){
+  if(S.attached){
+    const ground=surfaceAt(S.loadPos.x,S.loadPos.z);
+    if(S.loadPos.y-ground>0.05){msg('Нельзя отстропить: груз не опущен на основание.');return;}
+    S.attached=false;
+    const onPad=ground===PLAT_H&&Math.hypot(S.loadPos.x-tgt.x,S.loadPos.z-tgt.z)<1.6;
+    if(onPad&&!S.done){S.done=true;const tt=fmt(S.t);msg(`Готово! Груз установлен за ${tt}. Нарушений: ${S.viol}, жёстких посадок: ${S.hard}, срабатываний ОГП: ${S.lmi}. Подайте «Конец работы».`);}
+    else msg('Груз отстроплен.');
+  }else{
+    const g=sling();
+    if(g.beta>60){msg('Запрещено: угол ветви к вертикали '+g.beta.toFixed(0)+'° > 60°. Возьмите стропы длиннее.');return;}
+    SD=g.drop;S.slingFail=g.wll<LOAD_T;
+    const hb=S.hookPos;const top=S.loadPos.y+LOAD_H;
+    const dxz=Math.hypot(hb.x-S.loadPos.x,hb.z-S.loadPos.z),dy=hb.y-top;
+    if(dxz<1.3&&dy>SD*0.5&&dy<SD+3){S.attached=true;S.started=true;S.rope+=dy-SD;msg('Застроплено: строп Ø'+g.d+' мм, ветви '+g.len+' м, угол '+g.beta.toFixed(0)+'°. Отойдите из опасной зоны и командуйте подъём.');}
+    else msg(`Крюк не над грузом: смещение ${dxz.toFixed(1)} м, над грузом ${dy.toFixed(1)} м (нужно ${(SD*0.5).toFixed(1)}–${(SD+3).toFixed(1)} м).`);
+  }
+}
+const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+
+/* ====== Физика и управление ====== */
+const ACC={hoist:1.2,slew:.12,luff:.05,tele:.6},VMAX={hoist:1.1,slew:.1,luff:.045,tele:.5};
+function target(k){const r={hoist:0,slew:0,luff:0,tele:0};
+  ({hoist:()=>r.hoist=-1,lower:()=>r.hoist=1,slewL:()=>r.slew=1,slewR:()=>r.slew=-1,boomUp:()=>r.luff=1,boomDn:()=>r.luff=-1,teleOut:()=>r.tele=1,teleIn:()=>r.tele=-1}[k]||(()=>{}))();return r;}
+function step(dt){
+  if(!renderer.xr.isPresenting&&Object.keys(held).length){
+    const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3(-f.z,0,f.x);
+    const mv=new THREE.Vector3();if(held.KeyI)mv.add(f);if(held.KeyK)mv.sub(f);if(held.KeyL)mv.add(r);if(held.KeyJ)mv.sub(r);
+    if(mv.lengthSq()){mv.normalize().multiplyScalar(1.6*dt);banksman.position.add(mv);if(view==='bank'){camera.position.add(mv);controls.target.add(mv);}}
+  }
+  /* ветер: база + порывы; в сценарии через ~60 с после отрыва груза — усиление */
+  {const tt=S.t,surge=S.liftOff!==null&&tt-S.liftOff>60&&tt-S.liftOff<85?5.2:0;S.wind=5.5+1.6*Math.sin(tt*0.37)+1.1*Math.sin(tt*1.3+1)+surge;}
+  if(S.wind>WIND_LIM&&MOTION.includes(S.cmd)&&S.attached)violation('wind','Ветер '+S.wind.toFixed(1)+' м/с выше предела '+WIND_LIM+' м/с — опустите груз и остановите работу.');
+  /* посторонний: появляется через 25 с после отрыва груза */
+  if(S.liftOff!==null&&S.npcT===null&&S.t-S.liftOff>25&&S.attached){S.npcT=S.t;npc.visible=true;npc.position.set(S.loadPos.x+14,0,S.loadPos.z+10);}
+  if(npc.visible){const tgtp=new THREE.Vector3(S.loadPos.x-12,0,S.loadPos.z-8),d=tgtp.clone().sub(npc.position);d.y=0;
+    const stopped=S.cmd==='stop'&&!S.pending;
+    if(d.length()>0.3&&!(stopped&&S.npcIn!==null&&S.t-S.npcIn<6)){npc.position.add(d.normalize().multiplyScalar(1.2*dt));npc.lookAt(tgtp);}else if(d.length()<=0.3)npc.visible=false;
+    const inZone=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.05&&Math.hypot(npc.position.x-S.loadPos.x,npc.position.z-S.loadPos.z)<5.5;
+    if(inZone&&S.npcIn===null){S.npcIn=S.t;msg('Посторонний рабочий входит в опасную зону!');}
+    if(inZone&&S.npcIn!==null&&!stopped&&S.t-S.npcIn>3&&!S.vc.npc)violation('npc','Посторонний в опасной зоне — сигнал «Стоп/Опасность» не подан за 3 с.');
+  }
+  if(S.started&&(S.cmd!=='stop'||S.attached)){const v=lofCheck();if(v&&(S.cmd!=='stop'))violation(v[0],v[1]);}
+  if(S.pending){S.pendT-=dt;if(S.pendT<=0){S.cmd=S.pending;S.pending=null;}}
+  const tg=target(S.cmd);
+  // ОГП: блок опасных движений
+  if(S.lmiOn&&S.attached){if(tg.luff<0)tg.luff=0;if(tg.tele>0)tg.tele=0;}
+  for(const k in S.rate){const goal=tg[k]*VMAX[k];const d=goal-S.rate[k];const a=ACC[k]*dt*(goal===0?2:1);S.rate[k]+=Math.abs(d)<a?d:Math.sign(d)*a;}
+  S.slew+=S.rate.slew*dt;
+  S.luff=THREE.MathUtils.clamp(S.luff+S.rate.luff*dt,THREE.MathUtils.degToRad(12),THREE.MathUtils.degToRad(78));
+  S.L=THREE.MathUtils.clamp(S.L+S.rate.tele*dt,LMIN,LMAX);
+  S.rope=Math.max(2,S.rope+S.rate.hoist*dt);
+  if(S.started)S.t+=dt;
+
+  upper.rotation.y=S.slew;boomPivot.rotation.z=S.luff;
+  const e=S.L-LMIN;SEC.forEach((m,i)=>m.position.x=m.userData.b+e*i/5);headG.position.x=10.2+e;
+  crane.updateMatrixWorld(true);
+  boomPivot.localToWorld(tip.set(10.7+e,-.1,0));
+  // гидроцилиндр
+  {const a=new THREE.Vector3(1.35,2.35,.45),cl=Math.cos(S.luff),sl=Math.sin(S.luff),b=new THREE.Vector3(-2+6.1*cl+.48*sl,3.2+6.1*sl-.48*cl,.45);
+   const m=a.clone().lerp(b,.5),ang=Math.atan2(b.y-a.y,b.x-a.x),half=a.distanceTo(b)/2;
+   ramB.position.copy(a.clone().lerp(m,.5));ramB.scale.x=half;ramB.rotation.z=ang;ramR.position.copy(m.clone().lerp(b,.5));ramR.scale.x=half;ramR.rotation.z=ang;}
+
+  // маятник
+  if(!S.hookPos)S.hookPos=new THREE.Vector3(tip.x,tip.y-S.rope,tip.z);
+  if(S.placeLoad){S.placeLoad=false;S.hookPos.set(tip.x,tip.y-S.rope,tip.z);S.hookVel.set(0,0);S.loadPos.set(tip.x+0.8,0,tip.z-0.5);pk.position.set(S.loadPos.x,.02,S.loadPos.z);}
+  const g=9.81,w2=g/Math.max(S.rope,2);
+  const wf=S.attached?(S.wind-4)*0.012:0;const ax=w2*(tip.x-S.hookPos.x)-0.35*S.hookVel.x+wf,az=w2*(tip.z-S.hookPos.z)-0.35*S.hookVel.y+wf*0.6;
+  S.hookVel.x+=ax*dt;S.hookVel.y+=az*dt;S.hookPos.x+=S.hookVel.x*dt;S.hookPos.z+=S.hookVel.y*dt;
+  const dx=S.hookPos.x-tip.x,dz=S.hookPos.z-tip.z;
+  let hy=tip.y-Math.sqrt(Math.max(S.rope*S.rope-dx*dx-dz*dz,0.01));
+
+    const Rr=Math.hypot(tip.x,tip.z);
+  if(S.attached){
+    const ground=surfaceAt(S.hookPos.x,S.hookPos.z);
+    let ly=hy-SD-LOAD_H;
+    if(ly>ground+0.03&&S.slingFail){S.slingFail=false;violation('sling','Строп перегружен: WLL '+sling().wll.toFixed(2)+' т < '+LOAD_T+' т. Груз опущен, подберите другой строп.');S.attached=false;msg('Строп перегружен! Подъём запрещён — подберите строп с WLL ≥ '+LOAD_T+' т.');}
+    {const hgt=ly-ground;
+      if(hgt>0.03&&S.liftOff===null){S.liftOff=S.t;msg('Груз оторван. Пробный подъём: остановите на 0,1–0,3 м и выдержите 3 с, проверьте строповку и тормоз.');}
+      if(S.liftOff!==null&&!S.trialOK){if(hgt>0.05&&hgt<0.7&&S.cmd==='stop'&&!S.pending){S.trialHold+=dt;if(S.trialHold>3){S.trialOK=true;msg('Пробный подъём выполнен: строповка и тормоз в норме, можно продолжать.');}}else S.trialHold=0;
+        if(hgt>1.0&&!S.vc.trial)violation('trial','Не выполнен пробный подъём (остановка на 0,1–0,3 м с выдержкой 3 с).');}}
+    if(ly<ground){ // груз сел
+      const vy=(ly-S.loadPos.y)/dt;
+      if(S.loadPos.y>ground+0.02&&vy<-0.45){S.hard++;msg('Жёсткая посадка груза! Опускайте медленнее у основания.');}
+      ly=ground;S.rope=Math.max(2,tip.y-(ground+LOAD_H+SD));hy=ground+LOAD_H+SD;
+      S.hookVel.multiplyScalar(.6);
+    }
+    S.loadPos.set(S.hookPos.x,ly,S.hookPos.z);
+  }else{
+    const ground=surfaceAt(S.loadPos.x,S.loadPos.z);
+    const minHy=(Math.hypot(S.hookPos.x-S.loadPos.x,S.hookPos.z-S.loadPos.z)<3?S.loadPos.y+LOAD_H:surfaceAt(S.hookPos.x,S.hookPos.z))+0.6;
+    if(hy<minHy){hy=minHy;S.rope=tip.y-hy;}
+    S.loadPos.y=ground;
+  }
+  S.hookPos.y=hy;
+  hook.position.copy(S.hookPos).add(tmp.set(0,.5,0));
+  load.position.set(S.loadPos.x,S.loadPos.y+LOAD_H/2,S.loadPos.z);
+  load.rotation.y=S.attached?S.slew*0.15+0.1+(S.chk.tag?0:0.35*Math.sin(S.t*0.9)*Math.min(1,S.wind/8)):load.rotation.y;
+  rope.geometry.setFromPoints([tip.clone(),S.hookPos.clone().add(tmp.set(0,1,0))]);
+  const sp=[];if(S.attached&&(load.userData.sd=SD)){const h=S.hookPos.clone().add(tmp.set(0,-.7,0));for(const cx of[-2.2,2.2])for(const cz of[-.06,.06]){const c=new THREE.Vector3(cx,LOAD_H/2,cz).applyEuler(load.rotation).add(load.position);sp.push(h.clone(),c);}}
+  while(sp.length<8)sp.push(new THREE.Vector3(0,-50,0));slings.geometry.setFromPoints(sp);
+
+  // ОГП
+  const q=S.attached?LOAD_T+0.6:0.6,W=swl(Rr,S.L),u=q/W;
+  S.lmiOn=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.02&&u>=1;
+  if(S.lmiOn&&!S._lmiPrev)S.lmi++;S._lmiPrev=S.lmiOn;
+  return {Rr,W,u,q};
+}
+
+/* ====== Итоговый ассессмент ====== */
+function report(){
+  const v=S.vc,n=c=>v[c]||0;
+  const rows=[
+   ['Проверка перед подъёмом (план, строп, зона, ветер, опоры, оттяжки, связь, СИЗ)',!n('checklist'),false],
+   ['Подбор стропа: WLL ≥ массы груза, угол ≤ 60°',!n('sling'),true],
+   ['Сигналы: «Внимание» перед движением, «Конец работы» после',!n('nostart')&&S.usedStart&&S.usedEnd,true],
+   ['Line of Fire: не под грузом и не в зоне падения',!n('drop')&&!n('hook'),true],
+   ['Line of Fire: не под стрелой',!n('boom'),false],
+   ['Line of Fire: вне зоны поворота противовеса',!n('tail'),true],
+   ['Line of Fire: не между грузом и конструкцией',!n('pinch'),false],
+   ['Всегда в поле зрения крановщика',!n('sight'),false],
+   ['Пробный подъём с выдержкой',S.trialOK&&!n('trial'),false],
+   ['Ветер: остановка работ выше предела',!n('wind'),false],
+   ['Реакция на постороннего в опасной зоне (≤ 3 с)',S.npcT!==null&&!n('npc'),true],
+   ['Плавная посадка груза',S.hard===0,false],
+   ['Работа без срабатывания ОГП',S.lmi===0,false],
+   ['Груз установлен в заданное место',S.done,true]];
+  const crit=rows.filter(r=>r[2]&&!r[1]).length,minor=rows.filter(r=>!r[2]&&!r[1]).length;
+  const score=Math.max(0,100-crit*25-minor*8),pass=crit===0&&score>=70;
+  $('repBody').innerHTML='<p style="font-size:22px;font-weight:800" class="'+(pass?'ok':'bad')+'">'+(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+score+' баллов</p>'+
+   '<p style="font-size:13px;opacity:.8">Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных пунктов не выполнено: '+crit+'</p><table>'+
+   rows.map(r=>'<tr><td>'+r[0]+(r[2]?' <b>(критично)</b>':'')+'</td><td class="'+(r[1]?'ok':'bad')+'">'+(r[1]?'✓':'✗')+'</td></tr>').join('')+'</table>'+
+   (S.violLog.length?'<p style="font-size:13px">Последние нарушения:<br>'+S.violLog.join('<br>')+'</p>':'');
+  $('rep').hidden=false;
+  report.txt=(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' '+score+'/100, время '+fmt(S.t)+'\n'+rows.map(r=>(r[1]?'[+] ':'[-] ')+r[0]).join('\n');
+}
+$('repBtn').onclick=report;
+$('repClose').onclick=()=>$('rep').hidden=true;
+$('repCopy').onclick=()=>{try{navigator.clipboard.writeText(report.txt||'');$('repCopy').textContent='Скопировано';}catch(e){}};
+/* ====== Интерфейс ОГП ====== */
+let uiT=0;
+function ui(o){
+  $('vR').textContent=o.Rr.toFixed(1)+' м';$('vA').textContent=THREE.MathUtils.radToDeg(S.luff).toFixed(0)+'°';
+  $('vL').textContent=S.L.toFixed(1)+' м';$('vH').textContent=Math.max(0,S.hookPos.y).toFixed(1)+' м';
+  $('vS').textContent=((THREE.MathUtils.radToDeg(S.slew)%360+360)%360).toFixed(0)+'°';
+  $('vWind').textContent=S.wind.toFixed(1)+' / '+WIND_LIM+' м/с';$('vWind').style.color=S.wind>WIND_LIM?'var(--red)':S.wind>WIND_LIM-1.5?'var(--y)':'';
+  $('vQ').textContent=o.q.toFixed(1)+' т';$('vW').textContent=o.W.toFixed(1)+' т';
+  const p=Math.min(o.u*100,130);$('util').textContent=p.toFixed(0)+'%';
+  const bar=$('ubar');bar.style.width=Math.min(p,100)+'%';bar.style.background=p>=100?'var(--red)':p>=90?'var(--y)':'var(--grn)';
+  $('lmi').textContent=S.lmiOn?'ОГП: ПЕРЕГРУЗ — вылет увеличивать нельзя':p>=90&&S.attached?'Предупреждение: загрузка ≥ 90%':'';
+  $('score').textContent=`Время ${fmt(S.t)} · нарушений ${S.viol} · жёстких посадок ${S.hard} · срабатываний ОГП ${S.lmi} · аварийных стопов ${S.estop}`;
+  const lv=lofCheck();$('viol').textContent=lv?'⚠ '+lv[1]:(S.violLog[0]?'Последнее нарушение: '+S.violLog[0]:'');
+  drawHud(o,p);
+}
+
+/* ====== Камеры ====== */
+const controls=new OrbitControls(camera,canvas);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.49;
+let view='bank';
+const BANK=new THREE.Vector3(24,0,16);
+banksman.position.copy(BANK);banksman.lookAt(0,0,0);
+function setView(v){view=v;document.querySelectorAll('.views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v==='bank'){banksman.visible=false;camera.position.set(banksman.position.x,1.7,banksman.position.z);controls.target.set(8,6,-6);controls.enabled=true;}
+  if(v==='free'){banksman.visible=true;camera.position.set(-30,28,40);controls.target.set(5,4,-5);controls.enabled=true;}
+  if(v==='cab'){banksman.visible=true;controls.enabled=false;}
+}
+document.querySelectorAll('.views button[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+
+/* ====== VR: HUD и жесты ====== */
+const hudCv=document.createElement('canvas');hudCv.width=512;hudCv.height=256;const hctx=hudCv.getContext('2d');
+const hudTex=new THREE.CanvasTexture(hudCv);hudTex.colorSpace=THREE.SRGBColorSpace;
+const hud=new THREE.Mesh(new THREE.PlaneGeometry(.8,.4),new THREE.MeshBasicMaterial({map:hudTex,transparent:true}));
+hud.visible=false;scene.add(hud);
+function drawHud(o,p){if(!renderer.xr.isPresenting)return;
+  hctx.fillStyle='rgba(21,24,28,.85)';hctx.fillRect(0,0,512,256);
+  hctx.fillStyle='#f5b800';hctx.font='bold 44px sans-serif';hctx.fillText(NAMES[S.pending||S.cmd]||'—',20,56);
+  hctx.fillStyle='#eef0f2';hctx.font='28px sans-serif';
+  hctx.fillText(`Вылет ${o.Rr.toFixed(1)} м   Крюк ${S.hookPos.y.toFixed(1)} м`,20,110);
+  hctx.fillText(`Груз ${o.q.toFixed(1)} т / SWL ${o.W.toFixed(1)} т`,20,150);
+  hctx.fillStyle=p>=100?'#e5383b':p>=90?'#f5b800':'#3ccf6e';hctx.fillRect(20,175,Math.min(p,100)*4.7,26);
+  hctx.strokeStyle='#888';hctx.strokeRect(20,175,470,26);
+  hctx.fillStyle='#eef0f2';hctx.font='24px sans-serif';hctx.fillText(gestureTxt||'Жест: —',20,240);hudTex.needsUpdate=true;}
+
+const handFactory=new XRHandModelFactory();const hands={};
+for(let i=0;i<2;i++){const h=renderer.xr.getHand(i);h.add(handFactory.createHandModel(h,'spheres'));rig.add(h);
+  h.addEventListener('connected',e=>{h.userData.side=e.data.handedness;hands[e.data.handedness]=h;});
+  h.addEventListener('disconnected',()=>{delete hands[h.userData.side];});}
+const J=(h,n)=>{const j=h.joints[n];return j?new THREE.Vector3().setFromMatrixPosition(j.matrixWorld):null;};
+function pose(h){
+  const w=J(h,'wrist'),th=J(h,'thumb-tip'),ix=J(h,'index-finger-tip'),md=J(h,'middle-finger-tip'),rg=J(h,'ring-finger-tip'),pk=J(h,'pinky-finger-tip');
+  if(!w||!th||!ix||!md)return null;
+  const ext=p=>p.distanceTo(w)>0.15,curl=p=>p.distanceTo(w)<0.10;
+  const allExt=ext(ix)&&ext(md)&&ext(rg)&&ext(pk),fist=curl(ix)&&curl(md)&&curl(rg)&&curl(pk);
+  const o={w,shape:null};
+  if(allExt)o.shape='open';
+  else if(curl(md)&&curl(rg)){
+    if(fist&&th.y-w.y>0.06)o.shape='thumbUp';
+    else if(fist&&w.y-th.y>0.06)o.shape='thumbDown';
+    else if(ext(ix)){const d=ix.clone().sub(w).normalize();const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+      if(d.y>.7)o.shape='pointUp';else if(d.y<-.7)o.shape='pointDown';else{const k=d.dot(right);o.shape=k>.6?'pointR':k<-.6?'pointL':null;}}
+    else if(fist)o.shape='fist';
+  }
+  return o;
+}
+let gestureTxt='',gCand=null,gT=0,fistT=0;
+function gestures(dt){
+  const head=new THREE.Vector3();camera.getWorldPosition(head);
+  const r=hands.right?pose(hands.right):null,l=hands.left?pose(hands.left):null;
+  const rs=r&&r.shape,ls=l&&l.shape;
+  const above=o=>o&&o.w.y>head.y+0.05,shoulder=o=>o&&Math.abs(o.w.y-(head.y-0.25))<0.2,onHead=o=>o&&o.w.distanceTo(head)<0.28;
+  let k=null;
+  if(rs==='open'&&ls==='open'&&above(r)&&above(l))k='estop';                                  // Опасность: обе руки вверх
+  else if(rs==='open'&&ls==='open'&&shoulder(r)&&shoulder(l)&&r.w.distanceTo(l.w)>1.0)k='start'; // Внимание: руки в стороны
+  else if(r&&l&&r.w.distanceTo(l.w)<0.16&&r.w.y<head.y-0.3)k='end';                            // руки сцеплены у груди
+  else if(onHead(l)){                                                                           // левая на голове — стрела
+    if(rs==='thumbUp')k='boomUp';else if(rs==='thumbDown')k='boomDn';
+    else if(rs==='open')k=r.w.y>head.y-0.35?'teleOut':'teleIn';
+  }
+  else if(rs==='open'&&above(r))k='stop';                                                       // Стоп: правая рука поднята
+  else if(rs==='pointUp')k='hoist';else if(rs==='pointDown')k='lower';
+  else if(rs==='pointL'||ls==='pointL')k='slewL';else if(rs==='pointR'||ls==='pointR')k='slewR';
+  if(ls==='fist'&&!onHead(l)&&!rs){fistT+=dt;if(fistT>1){toggleHook();fistT=-2;}}else if(fistT>0)fistT=0;else fistT=Math.min(0,fistT+dt);
+  gestureTxt='Жест: '+(k?NAMES[k]:'—');
+  if(k!==gCand){gCand=k;gT=0;}else gT+=dt;
+  const active=S.pending||S.cmd;
+  if(k&&gT>0.35&&k!==active&&!(k==='estop'&&active==='stop')){setCmd(k);gT=-1;}
+}
+renderer.xr.addEventListener('sessionstart',()=>{rig.position.copy(BANK);rig.lookAt(10,0,-4);rig.rotateY(Math.PI);hud.visible=true;banksman.visible=false;});
+renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);hud.visible=false;setView(view);});
+
+if('xr' in navigator){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+  if(ok){const b=VRButton.createButton(renderer,{optionalFeatures:['hand-tracking','local-floor']});b.style.position='static';b.style.marginTop='6px';$('vrbox').appendChild(b);}
+  else $('vrbox').textContent='VR недоступен в этом окне. Откройте страницу напрямую в браузере Quest 3.';
+}).catch(()=>{$('vrbox').textContent='VR недоступен в этом окне.';});}
+else $('vrbox').textContent='VR: откройте страницу в браузере Quest 3. Здесь — управление мышью и клавишами.';
+
+/* ====== Цикл ====== */
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+reset();slingInfo();setView('bank');
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(renderer.xr.isPresenting)gestures(dt);
+  const o=step(dt);if(scene.userData.flame)scene.userData.flame.scale.set(1+Math.sin(clock.elapsedTime*9)*.12,1+Math.sin(clock.elapsedTime*7)*.2,1);
+  if(view==='cab'&&!renderer.xr.isPresenting){cabCam.getWorldPosition(camera.position);camera.lookAt(S.hookPos);}
+  else if(!renderer.xr.isPresenting)controls.update();
+  if(renderer.xr.isPresenting){const cp=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(cp);camera.getWorldQuaternion(cq);
+    const fwd=new THREE.Vector3(0,-.35,-1).applyQuaternion(cq).normalize();hud.position.copy(cp).addScaledVector(fwd,1.1);hud.quaternion.copy(cq);}
+  uiT+=dt;if(uiT>.1){uiT=0;ui(o);}
+  renderer.render(scene,camera);
+});
+}
+</script>
+</body>
+</html>
