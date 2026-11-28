@@ -327,8 +327,8 @@ function reset(){
     loadPos:pickup.clone().setY(0),loadVy:0,
     t:0,started:false,hard:0,lmi:0,estop:0,lmiOn:false,done:false,placeLoad:true,
     startGiven:false,viol:0,violLog:[],violActive:{},slingFail:false,
-    chk:{},vc:{},wind:5,liftOff:null,trialOK:false,trialHold:0,npcT:null,npcIn:null,usedStart:false,usedEnd:false});
-  document.querySelectorAll('#chk input').forEach(i=>i.checked=false);$('rep').hidden=true;npc.visible=false;
+    chk:{},vc:{},wind:5,liftOff:null,trialOK:false,trialHold:0,npcT:null,npcIn:null,npcLeave:false,npcHome:null,usedStart:false,usedEnd:false,rt:0,slewSign:1});
+  document.querySelectorAll('#chk input').forEach(i=>i.checked=false);$('rep').hidden=true;npc.visible=false;if(window.__vrReset)window.__vrReset();
   banksman.position.copy(BANK);
   setCmd('stop',true);msg('Задание: застропите теплообменник 8 т и установите его на площадку эстакады ГПЗ (жёлтый квадрат).');
 }
@@ -360,7 +360,7 @@ addEventListener('keydown',e=>{if(WALK[e.code]){held[e.code]=1;return;}if(KEYS[e
 addEventListener('keyup',e=>{delete held[e.code];});
 $('hookbtn').onclick=toggleHook;$('reset').onclick=reset;
 
-function setCmd(k,silent){
+function setCmd(k,silent,sign){
   if(k==='start'){const miss=CHECKS.filter(c=>!S.chk[c[0]]).map(c=>c[1]);
     if(miss.length){violation('checklist','Не выполнена проверка перед подъёмом: '+miss[0]+(miss.length>1?' (и ещё '+(miss.length-1)+')':''));return;}
     if(S.wind>WIND_LIM){violation('wind','Ветер '+S.wind.toFixed(1)+' м/с выше предела '+WIND_LIM+' м/с — подъём не начинать.');return;}
@@ -368,16 +368,21 @@ function setCmd(k,silent){
   else if(k==='end'){S.startGiven=false;S.usedEnd=true;if(S.done)setTimeout(report,400);msg('Крановщик: работа окончена. Для новых движений — снова «Внимание / начало».');k='stop';}
   else if(MOTION.includes(k)&&!S.startGiven){violation('nostart','Нет сигнала «Внимание / начало» — крановщик не начинает движение.');return;}
   else if(MOTION.includes(k)){const v=lofCheck();if(v){violation(v[0],v[1]);return;}}
+  if(k==='slewL'||k==='slewR')S.slewSign=sign!==undefined?sign:slewSignFor(k);
   document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
   $('cur').textContent=NAMES[k]||'—';
   if(k==='estop'){S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;if(!silent)S.estop++;return;}
   S.pending=k;S.pendT=0.6;  // реакция крановщика
 }
-function msg(t){$('msg').textContent=t;}
+function msg(t){$('msg').textContent=t;S.lastMsg=t;}
+/* «влево/вправо» — относительно того, кто смотрит (банксмен / камера): крюк уходит в эту сторону экрана */
+function slewSignFor(k){const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;if(f.lengthSq()<1e-6)f.set(0,0,-1);f.normalize();
+  const right=new THREE.Vector3(-f.z,0,f.x),hp=S.hookPos||new THREE.Vector3(1,0,0),tan=new THREE.Vector3(hp.z,0,-hp.x);
+  const want=k==='slewL'?right.negate():right;return want.dot(tan)>=0?1:-1;}
 function violation(code,text){
-  const t=S.t||0;if(S.violActive[code]&&t-S.violActive[code]<4)return;S.violActive[code]=t;
+  const t=S.t||0,rt=S.rt||0;if(S.violActive[code]!==undefined&&rt-S.violActive[code]<4)return;S.violActive[code]=rt;
   S.viol++;S.vc[code]=(S.vc[code]||0)+1;S.violLog.unshift(fmt(t)+' '+text);S.violLog=S.violLog.slice(0,3);
-  $('viol').textContent='Нарушение: '+text;msg('Крановщик остановил движение: '+text);
+  $('viol').textContent='Нарушение: '+text;msg('Крановщик остановил движение: '+text);S.lastViol=text;S.lastViolT=rt;if(window.__beep)window.__beep(320,.35);
   S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;
   document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k==='stop'));$('cur').textContent='Стоп';
 }
@@ -439,8 +444,9 @@ const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 /* ====== Физика и управление ====== */
 const ACC={hoist:1.2,slew:.12,luff:.05,tele:.6},VMAX={hoist:1.1,slew:.1,luff:.045,tele:.5};
 function target(k){const r={hoist:0,slew:0,luff:0,tele:0};
-  ({hoist:()=>r.hoist=-1,lower:()=>r.hoist=1,slewL:()=>r.slew=1,slewR:()=>r.slew=-1,boomUp:()=>r.luff=1,boomDn:()=>r.luff=-1,teleOut:()=>r.tele=1,teleIn:()=>r.tele=-1}[k]||(()=>{}))();return r;}
+  ({hoist:()=>r.hoist=-1,lower:()=>r.hoist=1,slewL:()=>r.slew=S.slewSign,slewR:()=>r.slew=S.slewSign,boomUp:()=>r.luff=1,boomDn:()=>r.luff=-1,teleOut:()=>r.tele=1,teleIn:()=>r.tele=-1}[k]||(()=>{}))();return r;}
 function step(dt){
+  S.rt+=dt;
   if(!renderer.xr.isPresenting&&Object.keys(held).length){
     const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3(-f.z,0,f.x);
     const mv=new THREE.Vector3();if(held.KeyI)mv.add(f);if(held.KeyK)mv.sub(f);if(held.KeyL)mv.add(r);if(held.KeyJ)mv.sub(r);
@@ -449,13 +455,23 @@ function step(dt){
   /* ветер: база + порывы; в сценарии через ~60 с после отрыва груза — усиление */
   {const tt=S.t,surge=S.liftOff!==null&&tt-S.liftOff>60&&tt-S.liftOff<85?5.2:0;S.wind=5.5+1.6*Math.sin(tt*0.37)+1.1*Math.sin(tt*1.3+1)+surge;}
   if(S.wind>WIND_LIM&&MOTION.includes(S.cmd)&&S.attached)violation('wind','Ветер '+S.wind.toFixed(1)+' м/с выше предела '+WIND_LIM+' м/с — опустите груз и остановите работу.');
-  /* посторонний: появляется через 25 с после отрыва груза */
-  if(S.liftOff!==null&&S.npcT===null&&S.t-S.liftOff>25&&S.attached){S.npcT=S.t;npc.visible=true;npc.position.set(S.loadPos.x+14,0,S.loadPos.z+10);}
-  if(npc.visible){const tgtp=new THREE.Vector3(S.loadPos.x-12,0,S.loadPos.z-8),d=tgtp.clone().sub(npc.position);d.y=0;
+  /* посторонний: через 25 с после отрыва груза идёт к грузу; банксмен должен подать «Стоп» / «Опасность» за 3 с.
+     После остановки крана рабочий уходит обратно. */
+  if(S.liftOff!==null&&S.npcT===null&&S.t-S.liftOff>25&&S.attached){S.npcT=S.t;npc.visible=true;
+    const out=new THREE.Vector3(S.loadPos.x,0,S.loadPos.z);if(out.lengthSq()<1)out.set(1,0,0);out.normalize();
+    const side=new THREE.Vector3(-out.z,0,out.x);
+    S.npcHome=new THREE.Vector3(S.loadPos.x,0,S.loadPos.z).addScaledVector(out,12).addScaledVector(side,7);npc.position.copy(S.npcHome);}
+  if(npc.visible){
+    const susp=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.05;
+    const dLoad=Math.hypot(npc.position.x-S.loadPos.x,npc.position.z-S.loadPos.z),inZone=susp&&dLoad<5.5;
     const stopped=S.cmd==='stop'&&!S.pending;
-    if(d.length()>0.3&&!(stopped&&S.npcIn!==null&&S.t-S.npcIn<6)){npc.position.add(d.normalize().multiplyScalar(1.2*dt));npc.lookAt(tgtp);}else if(d.length()<=0.3)npc.visible=false;
-    const inZone=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.05&&Math.hypot(npc.position.x-S.loadPos.x,npc.position.z-S.loadPos.z)<5.5;
-    if(inZone&&S.npcIn===null){S.npcIn=S.t;msg('Посторонний рабочий входит в опасную зону!');}
+    if(inZone&&S.npcIn===null){S.npcIn=S.t;msg('Посторонний рабочий входит в опасную зону! Подайте «Стоп» или «Опасность».');if(window.__beep)window.__beep(880,.25,3);}
+    if(S.npcIn!==null&&stopped)S.npcLeave=true;
+    if(S.t-S.npcT>45)S.npcLeave=true;
+    const tgtp=S.npcLeave?S.npcHome.clone():new THREE.Vector3(S.loadPos.x,0,S.loadPos.z),d=tgtp.clone().sub(npc.position);d.y=0;
+    const stopAt=S.npcLeave?0.3:1.2;
+    if(d.length()>stopAt){npc.position.addScaledVector(d.normalize(),1.2*dt);npc.lookAt(tgtp.x,0,tgtp.z);}
+    else if(S.npcLeave)npc.visible=false;
     if(inZone&&S.npcIn!==null&&!stopped&&S.t-S.npcIn>3&&!S.vc.npc)violation('npc','Посторонний в опасной зоне — сигнал «Стоп/Опасность» не подан за 3 с.');
   }
   if(S.started&&(S.cmd!=='stop'||S.attached)){const v=lofCheck();if(v&&(S.cmd!=='stop'))violation(v[0],v[1]);}
@@ -463,7 +479,9 @@ function step(dt){
   const tg=target(S.cmd);
   // ОГП: блок опасных движений
   if(S.lmiOn&&S.attached){if(tg.luff<0)tg.luff=0;if(tg.tele>0)tg.tele=0;}
-  for(const k in S.rate){const goal=tg[k]*VMAX[k];const d=goal-S.rate[k];const a=ACC[k]*dt*(goal===0?2:1);S.rate[k]+=Math.abs(d)<a?d:Math.sign(d)*a;}
+  // у основания (отрыв и пробный подъём) крановщик работает «на ползучей» скорости 0,15 м/с
+  const nearBase=S.attached&&(S.liftOff===null||!S.trialOK)&&S.loadPos.y-surfaceAt(S.loadPos.x,S.loadPos.z)<0.9;
+  for(const k in S.rate){const goal=tg[k]*(k==='hoist'&&nearBase?0.15:VMAX[k]);const d=goal-S.rate[k];const a=ACC[k]*dt*(goal===0?2:1);S.rate[k]+=Math.abs(d)<a?d:Math.sign(d)*a;}
   S.slew+=S.rate.slew*dt;
   S.luff=THREE.MathUtils.clamp(S.luff+S.rate.luff*dt,THREE.MathUtils.degToRad(12),THREE.MathUtils.degToRad(78));
   S.L=THREE.MathUtils.clamp(S.L+S.rate.tele*dt,LMIN,LMAX);
@@ -545,6 +563,7 @@ function report(){
    ['Груз установлен в заданное место',S.done,true]];
   const crit=rows.filter(r=>r[2]&&!r[1]).length,minor=rows.filter(r=>!r[2]&&!r[1]).length;
   const score=Math.max(0,100-crit*25-minor*8),pass=crit===0&&score>=70;
+  report.data={rows,crit,score,pass};if(window.__vrReport)window.__vrReport(report.data);
   $('repBody').innerHTML='<p style="font-size:22px;font-weight:800" class="'+(pass?'ok':'bad')+'">'+(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+score+' баллов</p>'+
    '<p style="font-size:13px;opacity:.8">Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных пунктов не выполнено: '+crit+'</p><table>'+
    rows.map(r=>'<tr><td>'+r[0]+(r[2]?' <b>(критично)</b>':'')+'</td><td class="'+(r[1]?'ok':'bad')+'">'+(r[1]?'✓':'✗')+'</td></tr>').join('')+'</table>'+
@@ -583,67 +602,156 @@ function setView(v){view=v;document.querySelectorAll('.views button[data-v]').fo
 }
 document.querySelectorAll('.views button[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 
-/* ====== VR: HUD и жесты ====== */
-const hudCv=document.createElement('canvas');hudCv.width=512;hudCv.height=256;const hctx=hudCv.getContext('2d');
-const hudTex=new THREE.CanvasTexture(hudCv);hudTex.colorSpace=THREE.SRGBColorSpace;
-const hud=new THREE.Mesh(new THREE.PlaneGeometry(.8,.4),new THREE.MeshBasicMaterial({map:hudTex,transparent:true}));
-hud.visible=false;scene.add(hud);
-function drawHud(o,p){if(!renderer.xr.isPresenting)return;
-  hctx.fillStyle='rgba(21,24,28,.85)';hctx.fillRect(0,0,512,256);
-  hctx.fillStyle='#f5b800';hctx.font='bold 44px sans-serif';hctx.fillText(NAMES[S.pending||S.cmd]||'—',20,56);
-  hctx.fillStyle='#eef0f2';hctx.font='28px sans-serif';
-  hctx.fillText(`Вылет ${o.Rr.toFixed(1)} м   Крюк ${S.hookPos.y.toFixed(1)} м`,20,110);
-  hctx.fillText(`Груз ${o.q.toFixed(1)} т / SWL ${o.W.toFixed(1)} т`,20,150);
-  hctx.fillStyle=p>=100?'#e5383b':p>=90?'#f5b800':'#3ccf6e';hctx.fillRect(20,175,Math.min(p,100)*4.7,26);
-  hctx.strokeStyle='#888';hctx.strokeRect(20,175,470,26);
-  hctx.fillStyle='#eef0f2';hctx.font='24px sans-serif';hctx.fillText(gestureTxt||'Жест: —',20,240);hudTex.needsUpdate=true;}
+/* ====== VR: HUD, пульт, жесты ====== */
+let AC=null;
+window.__beep=(f=660,d=.2,n=1)=>{try{if(!AC)return;for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.connect(g);g.connect(AC.destination);
+  const t0=AC.currentTime+i*(d+.08);g.gain.setValueAtTime(.25,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.start(t0);o.stop(t0+d);}}catch(e){}};
+function wrap(ctx,text,x,y,maxW,lh,maxLines){const words=String(text||'').split(' ');let line='',n=0;
+  for(const w of words){const t=line?line+' '+w:w;if(ctx.measureText(t).width>maxW&&line){ctx.fillText(line,x,y+n*lh);n++;line=w;if(n>=maxLines)return;}else line=t;}
+  if(line&&n<maxLines)ctx.fillText(line,x,y+n*lh);}
+function mkPanel(w,h,pw,ph){const cv=document.createElement('canvas');cv.width=w;cv.height=h;const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));m.renderOrder=10;m.visible=false;return{cv,ctx:cv.getContext('2d'),tex,m,w,h,pw,ph};}
 
+/* HUD перед глазами */
+const H=mkPanel(1024,600,.72,.42);const hud=H.m;scene.add(hud);
+function drawHud(o,p,force){if(!renderer.xr.isPresenting&&!force)return;const c=H.ctx;
+  c.clearRect(0,0,1024,600);c.fillStyle='rgba(21,24,28,.82)';c.fillRect(0,0,1024,600);
+  c.fillStyle='#f5b800';c.font='bold 64px sans-serif';c.fillText(NAMES[S.pending||S.cmd]||'—',24,72);
+  c.font='28px sans-serif';c.fillStyle=S.startGiven?'#3ccf6e':'#ff8a8a';c.textAlign='right';c.fillText(S.startGiven?'● в работе':'● нужно «Внимание»',1000,56);c.textAlign='left';
+  c.fillStyle='#eef0f2';c.font='34px sans-serif';
+  c.fillText(`Вылет ${o.Rr.toFixed(1)} м · Крюк ${S.hookPos.y.toFixed(1)} м · Стрела ${S.L.toFixed(0)} м`,24,130);
+  c.fillStyle=S.wind>WIND_LIM?'#e5383b':'#eef0f2';c.fillText(`Ветер ${S.wind.toFixed(1)} / ${WIND_LIM} м/с`,24,176);
+  c.fillStyle='#eef0f2';c.fillText(`Груз ${o.q.toFixed(1)} т / SWL ${o.W.toFixed(1)} т`,470,176);
+  c.fillStyle=p>=100?'#e5383b':p>=90?'#f5b800':'#3ccf6e';c.fillRect(24,196,Math.min(p,100)*9.7,24);c.strokeStyle='#888';c.lineWidth=2;c.strokeRect(24,196,970,24);
+  const nC=CHECKS.filter(x=>S.chk[x[0]]).length;c.fillStyle=nC===CHECKS.length?'#3ccf6e':'#f5b800';c.font='30px sans-serif';
+  c.fillText(`Чек-лист ${nC}/${CHECKS.length}`+(S.attached?' · застроплено':'')+(S.trialOK?' · пробный ✓':''),24,262);
+  c.fillStyle='#9fd3ff';c.fillText(gestureTxt||'Жест: —',24,306);c.font='26px sans-serif';c.fillStyle='#aab';c.fillText(handDbg,24,342);
+  c.fillStyle='#eef0f2';c.font='30px sans-serif';wrap(c,S.lastMsg,24,392,975,38,3);
+  if(S.lastViol&&S.rt-S.lastViolT<8){c.fillStyle='#ff6b6b';c.font='bold 30px sans-serif';wrap(c,'Нарушение: '+S.lastViol,24,520,975,36,2);}
+  else{const lv=lofCheck();if(lv){c.fillStyle='#ffb36b';c.font='30px sans-serif';wrap(c,'⚠ '+lv[1],24,520,975,36,2);}}
+  H.tex.needsUpdate=true;}
+
+/* Пульт (нажимать кончиком указательного пальца) — закреплён в игровой зоне слева спереди */
+const P=mkPanel(1024,1024,.62,.62);rig.add(P.m);P.m.position.set(-.38,.98,-.42);P.m.rotation.set(-.75,.45,0,'YXZ');
+const CHK_S=['Брифинг по плану подъёма / RAMS','Строп осмотрен (бирка, WLL, LOLER)','Зона ограждена, посторонних нет','Ветер проверен по анемометру','Опоры выдвинуты, подкладки','Оттяжки закреплены','Связь с крановщиком','Жилет, каска, перчатки'];
+const PB=[];CHECKS.forEach((c,i)=>PB.push({id:'c'+i,x:24,y:78+i*60,w:976,h:54}));
+PB.push({id:'slD',x:24,y:578,w:480,h:70},{id:'slL',x:520,y:578,w:480,h:70},
+  {id:'hook',x:24,y:716,w:400,h:76},{id:'rep',x:440,y:716,w:270,h:76},{id:'reset',x:726,y:716,w:274,h:76},
+  {id:'mL',x:24,y:840,w:180,h:80},{id:'mF',x:218,y:840,w:180,h:80},{id:'mB',x:412,y:840,w:180,h:80},{id:'mR',x:606,y:840,w:180,h:80},{id:'mH',x:800,y:840,w:200,h:80});
+let pFlash={};
+function drawPanel(){const c=P.ctx;c.clearRect(0,0,1024,1024);c.fillStyle='rgba(21,24,28,.92)';c.fillRect(0,0,1024,1024);c.strokeStyle='#f5b800';c.lineWidth=4;c.strokeRect(2,2,1020,1020);
+  c.fillStyle='#f5b800';c.font='bold 40px sans-serif';c.fillText('Пульт банксмена — нажмите пальцем',24,52);
+  const g=sling(),lbl={slD:'Строп Ø'+g.d+' мм ▸',slL:'Ветви '+String(g.len).replace('.',',')+' м ▸',hook:S.attached?'Отстропить':'Застропить',rep:'Итог',reset:'Сначала',mL:'◀ 3 м',mF:'▲ 3 м',mB:'▼ 3 м',mR:'▶ 3 м',mH:'Исходная'};
+  for(const b of PB){const on=b.id[0]==='c'&&S.chk[CHECKS[+b.id.slice(1)][0]];
+    c.fillStyle=pFlash[b.id]>0?'#f5b800':on?'#1f4d2e':'#262b31';c.fillRect(b.x,b.y,b.w,b.h);c.strokeStyle='#3a4148';c.lineWidth=2;c.strokeRect(b.x,b.y,b.w,b.h);
+    c.fillStyle=pFlash[b.id]>0?'#15181c':'#eef0f2';
+    if(b.id[0]==='c'){c.font='32px sans-serif';c.fillText((on?'☑ ':'☐ ')+CHK_S[+b.id.slice(1)],b.x+14,b.y+38);}
+    else{c.font='bold 34px sans-serif';c.fillText(lbl[b.id],b.x+16,b.y+b.h/2+12);}}
+  const ok=g.beta<=60&&g.wll>=LOAD_T;c.font='28px sans-serif';c.fillStyle=ok?'#3ccf6e':'#ff6b6b';
+  c.fillText('Угол '+g.beta.toFixed(0)+'° · WLL '+(g.beta>60?'запрещено':g.wll.toFixed(2)+' т')+' · груз '+LOAD_T+' т — '+(ok?'годится':'НЕ годится'),24,690);
+  c.fillStyle='#aab';c.font='26px sans-serif';c.fillText('Ходьба: шаги 3 м по направлению взгляда. Застропить также: левый кулак 1 с.',24,990);
+  P.tex.needsUpdate=true;}
+function cycleSel(id){const el=$(id);el.selectedIndex=(el.selectedIndex+1)%el.options.length;slingInfo();}
+function moveRig(dx,dz){const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3(-f.z,0,f.x);rig.position.addScaledVector(f,dz*3).addScaledVector(r,dx*3);}
+function pressPanel(id){pFlash[id]=.25;if(window.__beep)window.__beep(1200,.05);
+  if(id[0]==='c'){const k=CHECKS[+id.slice(1)][0];S.chk[k]=!S.chk[k];const inp=document.querySelector('#chk input[data-c="'+k+'"]');if(inp)inp.checked=S.chk[k];}
+  else if(id==='slD'||id==='slL')cycleSel(id);else if(id==='hook')toggleHook();else if(id==='rep')report();else if(id==='reset')reset();
+  else if(id==='mL')moveRig(-1,0);else if(id==='mR')moveRig(1,0);else if(id==='mF')moveRig(0,1);else if(id==='mB')moveRig(0,-1);
+  else if(id==='mH'){rig.position.copy(BANK);}
+  drawPanel();}
+const pokeArm={left:true,right:true};
+function pokePanel(dt){let fl=false;for(const k in pFlash)if(pFlash[k]>0){pFlash[k]-=dt;fl=true;if(pFlash[k]<=0)drawPanel();}
+  for(const side of['left','right']){const h=hands[side];const j=h&&h.joints&&h.joints['index-finger-tip'];if(!j||!j.visible)continue;
+    const tp=P.m.worldToLocal(new THREE.Vector3().setFromMatrixPosition(j.matrixWorld));
+    if(tp.z>0.05)pokeArm[side]=true;
+    if(pokeArm[side]&&Math.abs(tp.z)<0.02&&Math.abs(tp.x)<P.pw/2&&Math.abs(tp.y)<P.ph/2){
+      const px=(tp.x/P.pw+.5)*1024,py=(.5-tp.y/P.ph)*1024;const b=PB.find(b=>px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h);
+      if(b){pokeArm[side]=false;pressPanel(b.id);}}}}
+
+/* Отчёт в VR */
+const RP=mkPanel(1024,1024,.75,.75);scene.add(RP.m);
+const RCLOSE={x:362,y:920,w:300,h:80};
+window.__vrReport=(d,force)=>{if(!renderer.xr.isPresenting&&!force)return;const c=RP.ctx;c.fillStyle='rgba(21,24,28,.95)';c.fillRect(0,0,1024,1024);
+  c.fillStyle=d.pass?'#3ccf6e':'#ff6b6b';c.font='bold 54px sans-serif';c.fillText((d.pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+d.score+' баллов',24,70);
+  c.font='26px sans-serif';c.fillStyle='#ccc';c.fillText('Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных не выполнено: '+d.crit,24,112);
+  d.rows.forEach((r,i)=>{c.fillStyle=r[1]?'#3ccf6e':'#ff6b6b';c.font=(r[2]?'bold ':'')+'25px sans-serif';const t=(r[1]?'✓ ':'✗ ')+r[0]+(r[2]?' (крит.)':'');
+    c.fillText(t.length>72?t.slice(0,71)+'…':t,24,160+i*54);});
+  c.fillStyle='#262b31';c.fillRect(RCLOSE.x,RCLOSE.y,RCLOSE.w,RCLOSE.h);c.fillStyle='#f5b800';c.font='bold 38px sans-serif';c.fillText('Закрыть',RCLOSE.x+70,RCLOSE.y+54);
+  RP.tex.needsUpdate=true;const cp=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(cp);camera.getWorldQuaternion(cq);
+  const e=new THREE.Euler().setFromQuaternion(cq,'YXZ');const yaw=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,e.y,0));
+  RP.m.position.copy(cp).add(new THREE.Vector3(0,-.15,-.6).applyQuaternion(yaw));RP.m.quaternion.copy(yaw);RP.m.visible=true;};
+function pokeReport(){if(!RP.m.visible)return;for(const side of['left','right']){const h=hands[side];const j=h&&h.joints&&h.joints['index-finger-tip'];if(!j||!j.visible)continue;
+  const tp=RP.m.worldToLocal(new THREE.Vector3().setFromMatrixPosition(j.matrixWorld));
+  if(Math.abs(tp.z)<0.03){const px=(tp.x/RP.pw+.5)*1024,py=(.5-tp.y/RP.ph)*1024;if(px>=RCLOSE.x&&px<=RCLOSE.x+RCLOSE.w&&py>=RCLOSE.y&&py<=RCLOSE.y+RCLOSE.h){RP.m.visible=false;$('rep').hidden=true;}}}}
+window.__vrReset=()=>{RP.m.visible=false;if(typeof drawPanel==='function')try{drawPanel();}catch(e){}};
+
+/* Руки и распознавание поз (по углам суставов — не зависит от размера руки) */
 const handFactory=new XRHandModelFactory();const hands={};
 for(let i=0;i<2;i++){const h=renderer.xr.getHand(i);h.add(handFactory.createHandModel(h,'spheres'));rig.add(h);
   h.addEventListener('connected',e=>{h.userData.side=e.data.handedness;hands[e.data.handedness]=h;});
   h.addEventListener('disconnected',()=>{delete hands[h.userData.side];});}
-const J=(h,n)=>{const j=h.joints[n];return j?new THREE.Vector3().setFromMatrixPosition(j.matrixWorld):null;};
-function pose(h){
-  const w=J(h,'wrist'),th=J(h,'thumb-tip'),ix=J(h,'index-finger-tip'),md=J(h,'middle-finger-tip'),rg=J(h,'ring-finger-tip'),pk=J(h,'pinky-finger-tip');
-  if(!w||!th||!ix||!md)return null;
-  const ext=p=>p.distanceTo(w)>0.15,curl=p=>p.distanceTo(w)<0.10;
-  const allExt=ext(ix)&&ext(md)&&ext(rg)&&ext(pk),fist=curl(ix)&&curl(md)&&curl(rg)&&curl(pk);
-  const o={w,shape:null};
-  if(allExt)o.shape='open';
-  else if(curl(md)&&curl(rg)){
-    if(fist&&th.y-w.y>0.06)o.shape='thumbUp';
-    else if(fist&&w.y-th.y>0.06)o.shape='thumbDown';
-    else if(ext(ix)){const d=ix.clone().sub(w).normalize();const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-      if(d.y>.7)o.shape='pointUp';else if(d.y<-.7)o.shape='pointDown';else{const k=d.dot(right);o.shape=k>.6?'pointR':k<-.6?'pointL':null;}}
-    else if(fist)o.shape='fist';
-  }
-  return o;
-}
-let gestureTxt='',gCand=null,gT=0,fistT=0;
-function gestures(dt){
-  const head=new THREE.Vector3();camera.getWorldPosition(head);
-  const r=hands.right?pose(hands.right):null,l=hands.left?pose(hands.left):null;
+const FING=['index','middle','ring','pinky'];
+const JN=['wrist','thumb-metacarpal','thumb-tip',...FING.flatMap(f=>[f+'-finger-metacarpal',f+'-finger-phalanx-proximal',f+'-finger-tip'])];
+function readHand(h){if(!h||!h.joints)return null;const o={};for(const n of JN){const j=h.joints[n];if(!j||!j.visible)return null;o[n]=new THREE.Vector3().setFromMatrixPosition(j.matrixWorld);}return o;}
+function pose(jp,side){
+  if(!jp)return null;const w=jp.wrist;
+  const bend=f=>{const m=jp[f+'-finger-metacarpal'],p=jp[f+'-finger-phalanx-proximal'],t=jp[f+'-finger-tip'];return p.clone().sub(m).normalize().dot(t.clone().sub(p).normalize());};
+  const b=FING.map(bend),ext=b.map(x=>x>0.72),curl=b.map(x=>x<0.25);
+  const a=jp['index-finger-metacarpal'].clone().sub(w),c=jp['pinky-finger-metacarpal'].clone().sub(w);
+  const palm=a.clone().cross(c).normalize();if(side==='left')palm.negate();
+  const thDir=jp['thumb-tip'].clone().sub(jp['thumb-metacarpal']).normalize();
+  const ptr=jp['index-finger-tip'].clone().sub(jp['index-finger-phalanx-proximal']).normalize();
+  const o={w,c:jp['middle-finger-metacarpal'],palm,ptr,thDir,shape:null};
+  const fist=curl.every(Boolean);
+  if(ext.every(Boolean))o.shape='open';
+  else if(fist&&thDir.y>0.6)o.shape='thumbUp';
+  else if(fist&&thDir.y<-0.6)o.shape='thumbDown';
+  else if(ext[0]&&curl[1]&&curl[2])o.shape='point';
+  else if(fist)o.shape='fist';
+  return o;}
+/* r, l — позы; head — глаза; right — вектор «вправо» головы; hookP — крюк. Возвращает {k, sign} */
+let headLatchT=-9;
+function classify(r,l,head,right,hookP,rt){
   const rs=r&&r.shape,ls=l&&l.shape;
-  const above=o=>o&&o.w.y>head.y+0.05,shoulder=o=>o&&Math.abs(o.w.y-(head.y-0.25))<0.2,onHead=o=>o&&o.w.distanceTo(head)<0.28;
-  let k=null;
-  if(rs==='open'&&ls==='open'&&above(r)&&above(l))k='estop';                                  // Опасность: обе руки вверх
-  else if(rs==='open'&&ls==='open'&&shoulder(r)&&shoulder(l)&&r.w.distanceTo(l.w)>1.0)k='start'; // Внимание: руки в стороны
-  else if(r&&l&&r.w.distanceTo(l.w)<0.16&&r.w.y<head.y-0.3)k='end';                            // руки сцеплены у груди
-  else if(onHead(l)){                                                                           // левая на голове — стрела
-    if(rs==='thumbUp')k='boomUp';else if(rs==='thumbDown')k='boomDn';
-    else if(rs==='open')k=r.w.y>head.y-0.35?'teleOut':'teleIn';
-  }
-  else if(rs==='open'&&above(r))k='stop';                                                       // Стоп: правая рука поднята
-  else if(rs==='pointUp')k='hoist';else if(rs==='pointDown')k='lower';
-  else if(rs==='pointL'||ls==='pointL')k='slewL';else if(rs==='pointR'||ls==='pointR')k='slewR';
-  if(ls==='fist'&&!onHead(l)&&!rs){fistT+=dt;if(fistT>1){toggleHook();fistT=-2;}}else if(fistT>0)fistT=0;else fistT=Math.min(0,fistT+dt);
+  const above=o=>o&&o.w.y>head.y-0.02,shoulder=o=>o&&o.w.y<head.y+0.08&&o.w.y>head.y-0.6;
+  let onHead=false;if(l){onHead=l.w.distanceTo(head)<0.32;if(onHead)headLatchT=rt;}else onHead=rt-headLatchT<2.0; // левая на голове часто теряется трекингом
+  if(rs==='open'&&ls==='open'&&above(r)&&above(l))return{k:'estop'};
+  if(rs==='open'&&ls==='open'&&shoulder(r)&&shoulder(l)&&r.w.distanceTo(l.w)>0.8)return{k:'start'};
+  if(r&&l&&r.c.distanceTo(l.c)<0.22&&r.w.y<head.y-0.25&&l.w.y<head.y-0.25&&rs!=='open'&&ls!=='open')return{k:'end'};
+  if(onHead&&r){
+    if(rs==='thumbUp')return{k:'boomUp'};if(rs==='thumbDown')return{k:'boomDn'};
+    if(rs==='open'){if(r.palm.y>0.5)return{k:'teleOut'};if(r.palm.y<-0.5)return{k:'teleIn'};}
+    if(l)return{k:null};}
+  if(rs==='open'&&above(r))return{k:'stop'};
+  const pt=rs==='point'?r:ls==='point'&&!onHead?l:null;
+  if(pt){const d=pt.ptr;
+    if(pt===r&&d.y>0.7)return{k:'hoist'};if(pt===r&&d.y<-0.7)return{k:'lower'};
+    if(Math.abs(d.y)<0.55){const hz=new THREE.Vector3(d.x,0,d.z).normalize(),tan=new THREE.Vector3(hookP.z,0,-hookP.x).normalize();
+      return{k:hz.dot(right)>=0?'slewR':'slewL',sign:hz.dot(tan)>=0?1:-1};}}
+  return{k:null};}
+let gestureTxt='',handDbg='',gCand=null,gT=0,lastFired=null,fistT=0;
+const SH={open:'ладонь',point:'палец',thumbUp:'большой ↑',thumbDown:'большой ↓',fist:'кулак'};
+function gestures(dt){
+  const head=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(head);camera.getWorldQuaternion(cq);
+  const right=new THREE.Vector3(1,0,0).applyQuaternion(cq);right.y=0;right.normalize();
+  const r=pose(readHand(hands.right),'right'),l=pose(readHand(hands.left),'left');
+  const res=classify(r,l,head,right,S.hookPos||new THREE.Vector3(1,0,0),S.rt);const k=res.k;
+  handDbg='Л: '+(l?SH[l.shape]||'?':'нет')+'   П: '+(r?SH[r.shape]||'?':'нет');
+  // левый кулак 1 с — застропить/отстропить (правая рука опущена или не видна)
+  if(l&&l.shape==='fist'&&k===null&&(!r||r.w.distanceTo(l.w)>0.35)&&l.w.distanceTo(head)>0.4){fistT+=dt;if(fistT>1){toggleHook();fistT=-2;}}else fistT=fistT<0?Math.min(0,fistT+dt):0;
   gestureTxt='Жест: '+(k?NAMES[k]:'—');
   if(k!==gCand){gCand=k;gT=0;}else gT+=dt;
-  const active=S.pending||S.cmd;
-  if(k&&gT>0.35&&k!==active&&!(k==='estop'&&active==='stop')){setCmd(k);gT=-1;}
+  if(k===null){if(gT>0.6){lastFired=null;if(MOTION.includes(S.pending||S.cmd)){setCmd('stop');msg('Сигнал прекращён — крановщик остановил движение.');}}}
+  else if(gT>0.35&&k!==lastFired){lastFired=k;setCmd(k,false,res.sign);}
 }
-renderer.xr.addEventListener('sessionstart',()=>{rig.position.copy(BANK);rig.lookAt(10,0,-4);rig.rotateY(Math.PI);hud.visible=true;banksman.visible=false;});
-renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);hud.visible=false;setView(view);});
+window.__T={dbg:()=>({gestureTxt,handDbg}),H,P,RP,drawHud,drawPanel,renderer,camera,npc,gestures,readHand,lofCheck,pose,classify,setCmd,S,hands,step:dt=>step(dt),slewSignFor,sling,toggleHook,report,pressPanel,PB};
+
+renderer.xr.addEventListener('sessionstart',()=>{
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume();}catch(e){}
+  rig.position.copy(BANK);rig.lookAt(S.loadPos.x,0,S.loadPos.z);rig.rotateY(Math.PI);
+  hud.visible=true;P.m.visible=true;banksman.visible=false;drawPanel();
+  msg('VR: отметьте чек-лист на пульте слева (пальцем), выберите строп, затем сигнал «Внимание» — руки в стороны.');});
+renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);hud.visible=false;P.m.visible=false;RP.m.visible=false;setView(view);});
 
 if('xr' in navigator){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   if(ok){const b=VRButton.createButton(renderer,{optionalFeatures:['hand-tracking','local-floor']});b.style.position='static';b.style.marginTop='6px';$('vrbox').appendChild(b);}
@@ -658,7 +766,7 @@ reset();slingInfo();setView('bank');
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05);
-  if(renderer.xr.isPresenting)gestures(dt);
+  if(renderer.xr.isPresenting){gestures(dt);pokePanel(dt);pokeReport();}
   const o=step(dt);if(scene.userData.flame)scene.userData.flame.scale.set(1+Math.sin(clock.elapsedTime*9)*.12,1+Math.sin(clock.elapsedTime*7)*.2,1);
   if(view==='cab'&&!renderer.xr.isPresenting){cabCam.getWorldPosition(camera.position);camera.lookAt(S.hookPos);}
   else if(!renderer.xr.isPresenting)controls.update();
