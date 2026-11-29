@@ -92,7 +92,7 @@ details li{margin:3px 0}
 </div>
 
 <div class="pan" id="ogp">
-  <h1>ОГП · Liebherr LTM 1070-4.2</h1>
+  <h1 id="ogpTitle">ОГП · Liebherr LTM 1070-4.2</h1>
   <div class="row"><span>Вылет</span><b id="vR">—</b></div>
   <div class="row"><span>Угол стрелы</span><b id="vA">—</b></div>
   <div class="row"><span>Длина стрелы</span><b id="vL">—</b></div>
@@ -104,7 +104,7 @@ details li{margin:3px 0}
   <div class="bar"><i id="ubar"></i></div>
   <div class="row" style="border:0"><span>Загрузка</span><b id="util">0%</b></div>
   <div id="lmi"></div>
-  <div style="font:12px Barlow;opacity:.6;margin-top:6px">Таблица условная, по паспортным точкам (70 т на 2,5 м; 0,7 т на 48 м). Не для реального планирования подъёма.</div>
+  <div id="ogpNote" style="font:12px Barlow;opacity:.6;margin-top:6px">Таблица условная, по паспортным точкам (70 т на 2,5 м; 0,7 т на 48 м). Не для реального планирования подъёма.</div>
 </div>
 
 <div class="pan" id="rep" hidden>
@@ -113,6 +113,7 @@ details li{margin:3px 0}
   <div class="views"><button id="repCopy">Копировать отчёт</button><button id="repClose">Закрыть</button></div>
 </div>
 <div class="pan" id="task">
+  <div class="views" style="margin:0 0 8px"><select id="craneSel" style="font:600 13px Barlow;min-height:36px;background:#262b31;color:var(--ink);border:1px solid #3a4148;border-radius:8px;padding:0 6px"><option value="ltm">Автокран Liebherr LTM 1070-4.2 (70 т)</option><option value="lr">Гусеничный Liebherr LR 1300.1 SX (300 т)</option></select><button data-lang="ru">RU</button><button data-lang="en">EN</button><button data-lang="az">AZ</button></div>
   <div id="msg">Задание: застропите теплообменник 8 т и установите его на площадку эстакады ГПЗ (жёлтый квадрат).</div>
   <div id="viol"></div>
   <div id="score">Время 0:00 · жёстких посадок 0 · срабатываний ОГП 0 · аварийных стопов 0</div>
@@ -130,6 +131,162 @@ const {VRButton} = await import('three/addons/webxr/VRButton.js');
 const {XRHandModelFactory} = await import('three/addons/webxr/XRHandModelFactory.js');
 
 const $=id=>document.getElementById(id);
+/* ====== Языки: RU / EN / AZ ====== */
+const LANGS=['ru','en','az'];
+let LANG='ru';try{const s=localStorage.getItem('bsLang');if(LANGS.includes(s))LANG=s;}catch(e){}
+const TR=[
+/* интерфейс */
+["Тренажёр банксмена","Banksman trainer","Siqnalçı trenajoru"],
+["Проверка перед подъёмом","Pre-lift checks","Qaldırmadan əvvəl yoxlama"],
+["Сигналы крановщику","Signals to the crane operator","Kran operatoruna siqnallar"],
+["Стропальщик · строп","Slinger · sling","Stropçu · strop"],
+["2-ветвевой цепной строп, класс 8","2-leg chain sling, grade 8","2 qollu zəncir strop, 8-ci sinif"],
+["Ø10 мм · WLL 1 ветви 3,15 т","Ø10 mm · WLL per leg 3.15 t","Ø10 mm · bir qolun WLL 3,15 t"],
+["Ø13 мм · WLL 1 ветви 5,3 т","Ø13 mm · WLL per leg 5.3 t","Ø13 mm · bir qolun WLL 5,3 t"],
+["Ø16 мм · WLL 1 ветви 8,0 т","Ø16 mm · WLL per leg 8.0 t","Ø16 mm · bir qolun WLL 8,0 t"],
+["Длина ветви","Leg length","Qolun uzunluğu"],
+["Застропить / отстропить","Hook on / unhook","Strop bağla / aç"],
+["Банксмен ходит:","Banksman walks:","Siqnalçı yeriyir:"],
+["(в VR — ногами)","(in VR — on foot)","(VR-da — ayaqla)"],
+["Сигналы UK (Schedule 1 Part IX, SSSR 1996 · BS 7121)","UK signals (Schedule 1 Part IX, SSSR 1996 · BS 7121)","UK siqnalları (Schedule 1 Part IX, SSSR 1996 · BS 7121)"],
+["Правила Line of Fire","Line of Fire rules","Line of Fire qaydaları"],
+["Никогда не стоять под подвешенным грузом и в зоне его возможного падения (drop zone больше габарита груза).","Never stand under a suspended load or in its possible fall zone (the drop zone is larger than the load).","Asılı yükün altında və onun düşə biləcəyi zonada heç vaxt dayanmayın (drop zone yükün ölçüsündən böyükdür)."],
+["Не стоять под стрелой и на пути перемещения груза.","Do not stand under the boom or in the path of the load.","Oxun altında və yükün hərəkət yolunda dayanmayın."],
+["Не входить в зону поворота противовеса (радиус хвоста LTM 1070-4.2 — 3,46 м + запас).","Keep out of the counterweight slew zone (LTM 1070-4.2 tail radius 3.46 m + margin).","Əks yükün dönmə zonasına girməyin (LTM 1070-4.2 quyruq radiusu 3,46 m + ehtiyat)."],
+["Не становиться между грузом и неподвижной конструкцией (защемление).","Never stand between the load and a fixed structure (crush point).","Yüklə hərəkətsiz konstruksiya arasında dayanmayın (sıxılma)."],
+["Быть всегда в поле зрения крановщика; один сигнальщик на операцию.","Always stay in the operator's view; one signaller per operation.","Həmişə kran operatorunun görüş sahəsində olun; bir əməliyyata bir siqnalçı."],
+["Перед первым движением — сигнал «Внимание / начало»; после работы — «Конец работы».","Before the first movement give “Start / attention”; after the job give “End of work”.","İlk hərəkətdən əvvəl «Diqqət / başla», işdən sonra «İşin sonu» siqnalı."],
+["Угол ветви стропа к вертикали не более 60°; WLL стропа не меньше массы груза.","Sling leg angle to vertical max 60°; sling WLL not less than the load.","Strop qolunun şaquliyə bucağı 60°-dən çox olmamalı; stropun WLL-i yükdən az olmamalı."],
+["При нарушении крановщик останавливает движение и ждёт новых команд.","On any violation the operator stops and waits for new signals.","Pozuntu olduqda operator hərəkəti dayandırır və yeni siqnal gözləyir."],
+["ОГП","LMI","YMM"],
+["Вылет","Radius","Radius"],["Угол стрелы","Boom angle","Oxun bucağı"],["Длина стрелы","Boom length","Oxun uzunluğu"],
+["Высота крюка","Hook height","Qarmağın hündürlüyü"],["Поворот","Slew","Dönmə"],["Ветер / предел","Wind / limit","Külək / hədd"],
+["Груз на крюке","Load on hook","Qarmaqdakı yük"],["Допустимо (SWL)","Permitted (SWL)","İcazəli (SWL)"],["Загрузка","Utilisation","Yüklənmə"],
+["Таблица условная, по паспортным точкам (70 т на 2,5 м; 0,7 т на 48 м). Не для реального планирования подъёма.","Indicative chart from datasheet points (70 t at 2.5 m; 0.7 t at 48 m). Not for real lift planning.","Şərti cədvəl, pasport nöqtələri üzrə (2,5 m-də 70 t; 48 m-də 0,7 t). Real qaldırma planı üçün deyil."],
+["Таблица условная: LR 1300.1 SX, макс. 300 т, основная стрела 42 м. Не для реального планирования подъёма.","Indicative chart: LR 1300.1 SX, max 300 t, 42 m main boom. Not for real lift planning.","Şərti cədvəl: LR 1300.1 SX, maks. 300 t, əsas ox 42 m. Real qaldırma planı üçün deyil."],
+["Итог ассессмента","Assessment result","Qiymətləndirmənin nəticəsi"],["Копировать отчёт","Copy report","Hesabatı kopyala"],["Скопировано","Copied","Kopyalandı"],
+["Закрыть","Close","Bağla"],["Вид банксмена","Banksman view","Siqnalçı görünüşü"],["Из кабины","From the cab","Kabinədən"],["Свободная камера","Free camera","Sərbəst kamera"],
+["Итог","Result","Nəticə"],["Сначала","Restart","Yenidən"],["Пробел","Space","Boşluq"],
+["Автокран Liebherr LTM 1070-4.2 (70 т)","Mobile crane Liebherr LTM 1070-4.2 (70 t)","Avtokran Liebherr LTM 1070-4.2 (70 t)"],
+["Гусеничный Liebherr LR 1300.1 SX (300 т)","Crawler crane Liebherr LR 1300.1 SX (300 t)","Tırtıllı kran Liebherr LR 1300.1 SX (300 t)"],
+["VR недоступен в этом окне. Откройте страницу напрямую в браузере Quest 3.","VR is not available in this window. Open the page directly in the Quest 3 browser.","Bu pəncərədə VR yoxdur. Səhifəni birbaşa Quest 3 brauzerində açın."],
+["VR недоступен в этом окне.","VR is not available in this window.","Bu pəncərədə VR yoxdur."],
+["VR: откройте страницу в браузере Quest 3. Здесь — управление мышью и клавишами.","VR: open the page in the Quest 3 browser. Here — mouse and keyboard control.","VR: səhifəni Quest 3 brauzerində açın. Burada — siçan və klaviatura ilə idarə."],
+/* сигналы */
+["Внимание / начало","Start / attention","Diqqət / başla"],["Подъём (Raise)","Raise","Qaldır"],["Опускание (Lower)","Lower","Endir"],
+["Поворот влево","Slew left","Sola dön"],["Поворот вправо","Slew right","Sağa dön"],["Стрела вверх (Jib up)","Jib up","Oxu qaldır"],["Стрела вниз (Jib down)","Jib down","Oxu endir"],
+["Выдвинуть стрелу","Telescope out","Oxu uzat"],["Втянуть стрелу","Telescope in","Oxu qısalt"],["Стоп","Stop","Dayan"],["Опасность / аварийный стоп","Danger / emergency stop","Təhlükə / qəza dayanması"],
+["Конец работы","End of work","İşin sonu"],["Ехать вперёд (к сигнальщику)","Move forward (towards signaller)","İrəli get (siqnalçıya doğru)"],
+["Ехать назад (от сигнальщика)","Move backward (away from signaller)","Geri get (siqnalçıdan)"],["Медленно","Slowly","Yavaş"],
+["Обе руки вытянуты горизонтально в стороны, ладони вперёд","Both arms extended horizontally, palms facing forward","Hər iki qol üfüqi yana açılıb, ovuclar irəli"],
+["Правая рука вверх, указательный палец вверх, медленный круг","Right arm up, index finger up, small circles","Sağ qol yuxarı, şəhadət barmağı yuxarı, yavaş dairə"],
+["Правая рука вниз, ладонь внутрь, медленный круг","Right arm down, palm inwards, small circles","Sağ qol aşağı, ovuc içəri, yavaş dairə"],
+["Рука/предплечье указывает направление поворота","Arm/forearm points the slew direction","Qol dönmə istiqamətini göstərir"],
+["Другая рука на голове; рука в сторону, большой палец вверх, движение вверх","Other hand on head; arm out, thumb up, move up","Digər əl başda; qol yana, baş barmaq yuxarı, yuxarı hərəkət"],
+["Другая рука на голове; рука в сторону, большой палец вниз, движение вниз","Other hand on head; arm out, thumb down, move down","Digər əl başda; qol yana, baş barmaq aşağı, aşağı hərəkət"],
+["Другая рука на голове; рука вперёд, ладонь вверх, движение вверх","Other hand on head; arm forward, palm up, move up","Digər əl başda; qol irəli, ovuc yuxarı, yuxarı hərəkət"],
+["Другая рука на голове; рука вперёд, ладонь вниз, движение вниз","Other hand on head; arm forward, palm down, move down","Digər əl başda; qol irəli, ovuc aşağı, aşağı hərəkət"],
+["Правая рука поднята, ладонь вперёд","Right arm raised, palm forward","Sağ qol qaldırılıb, ovuc irəli"],
+["Обе руки подняты вверх, ладони вперёд","Both arms raised, palms forward","Hər iki qol yuxarı, ovuclar irəli"],
+["Руки сцеплены на уровне груди","Hands clasped at chest level","Əllər sinə səviyyəsində birləşdirilib"],
+["Обе руки согнуты, ладони вверх, предплечья медленно движутся к себе","Both arms bent, palms up, forearms move slowly towards the body","Hər iki qol bükülü, ovuclar yuxarı, qolların ön hissəsi yavaşca özünə doğru"],
+["Обе руки согнуты, ладони вниз, предплечья медленно движутся от себя","Both arms bent, palms down, forearms move slowly away from the body","Hər iki qol bükülü, ovuclar aşağı, qolların ön hissəsi yavaşca özündən"],
+["Свободная ладонь неподвижно у руки, подающей сигнал (скорость 30 %)","Free palm held still next to the signalling hand (30 % speed)","Boş ovuc siqnal verən əlin yanında hərəkətsiz (sürət 30 %)"],
+/* чек-лист */
+["Брифинг по плану подъёма и RAMS проведён","Lift plan and RAMS briefing done","Qaldırma planı və RAMS üzrə brifinq keçirilib"],
+["Строп осмотрен: бирка, WLL, отметка о тщательной проверке (LOLER, ≤ 6 мес)","Sling inspected: tag, WLL, thorough examination record (LOLER, ≤ 6 months)","Strop yoxlanılıb: etiket, WLL, ətraflı yoxlama qeydi (LOLER, ≤ 6 ay)"],
+["Опасная зона ограждена, посторонних нет","Exclusion zone barriered, no unauthorised people","Təhlükəli zona çəpərlənib, kənar şəxs yoxdur"],
+["Ветер проверен по анемометру","Wind checked on the anemometer","Külək anemometrlə yoxlanılıb"],
+["Опоры выдвинуты, под башмаками подкладки","Outriggers / tracks set, mats under pads","Dayaqlar açılıb, altlarına altlıq qoyulub"],
+["Оттяжки закреплены на грузе","Tag lines fixed to the load","Yükə dartı ipləri bağlanıb"],
+["Связь с крановщиком проверена","Communication with the operator checked","Operatorla əlaqə yoxlanılıb"],
+["Отличительный жилет сигнальщика, каска, перчатки","Signaller vest, helmet, gloves","Siqnalçı jileti, dəbilqə, əlcək"],
+["Брифинг по плану подъёма / RAMS","Lift plan / RAMS briefing","Qaldırma planı / RAMS brifinqi"],["Строп осмотрен (бирка, WLL, LOLER)","Sling inspected (tag, WLL, LOLER)","Strop yoxlanılıb (etiket, WLL, LOLER)"],
+["Зона ограждена, посторонних нет","Zone barriered, no one inside","Zona çəpərlənib, kənar şəxs yoxdur"],["Опоры выдвинуты, подкладки","Outriggers / mats set","Dayaqlar və altlıqlar qoyulub"],
+["Оттяжки закреплены","Tag lines fixed","Dartı ipləri bağlanıb"],["Связь с крановщиком","Operator comms checked","Operatorla əlaqə"],["Жилет, каска, перчатки","Vest, helmet, gloves","Jilet, dəbilqə, əlcək"],
+/* сообщения */
+["Задание: застропите теплообменник 8 т и установите его на площадку эстакады ГПЗ (жёлтый квадрат).","Task: sling the 8 t heat exchanger and set it on the gas plant pipe-rack platform (yellow square).","Tapşırıq: 8 t-luq istilikdəyişdiricini stroplayın və QEZ estakadasının meydançasına (sarı kvadrat) qoyun."],
+["Нет сигнала «Внимание / начало» — крановщик не начинает движение.","No “Start / attention” signal — the operator will not move.","«Diqqət / başla» siqnalı yoxdur — operator hərəkətə başlamır."],
+["Не выполнена проверка перед подъёмом: {0} (и ещё {1})","Pre-lift check not done: {0} (and {1} more)","Qaldırmadan əvvəl yoxlama edilməyib: {0} (və daha {1})"],
+["Не выполнена проверка перед подъёмом: {0}","Pre-lift check not done: {0}","Qaldırmadan əvvəl yoxlama edilməyib: {0}"],
+["Ветер {0} м/с выше предела {1} м/с — подъём не начинать.","Wind {0} m/s is above the {1} m/s limit — do not start the lift.","Külək {0} m/s, {1} m/s həddindən yuxarıdır — qaldırmaya başlamayın."],
+["Ветер {0} м/с выше предела {1} м/с — опустите груз и остановите работу.","Wind {0} m/s is above the {1} m/s limit — land the load and stop work.","Külək {0} m/s, {1} m/s həddindən yuxarıdır — yükü endirin və işi dayandırın."],
+["Крановщик: сигнал «Внимание» принят, готов к работе.","Operator: “Start” received, ready to work.","Operator: «Diqqət» siqnalı qəbul edildi, işə hazıram."],
+["Крановщик: работа окончена. Для новых движений — снова «Внимание / начало».","Operator: work finished. For new movements give “Start / attention” again.","Operator: iş bitdi. Yeni hərəkət üçün yenə «Diqqət / başla»."],
+["Нарушение: {0}","Violation: {0}","Pozuntu: {0}"],["Крановщик остановил движение: {0}","Operator stopped: {0}","Operator hərəkəti dayandırdı: {0}"],
+["Последнее нарушение: {0}","Last violation: {0}","Son pozuntu: {0}"],["⚠ {0}","⚠ {0}","⚠ {0}"],
+["Вы в зоне поворота противовеса (радиус хвоста 3,46 м).","You are in the counterweight slew zone (tail radius 3.46 m).","Siz əks yükün dönmə zonasındasınız (quyruq radiusu 3,46 m)."],
+["Вы в зоне поворота противовеса (радиус хвоста 6,99 м).","You are in the counterweight slew zone (tail radius 6.99 m).","Siz əks yükün dönmə zonasındasınız (quyruq radiusu 6,99 m)."],
+["Вы у гусениц движущегося крана (зона наезда).","You are next to the tracks of a moving crane (run-over zone).","Siz hərəkət edən kranın tırtıllarının yanındasınız (basma zonası)."],
+["Вы в зоне падения подвешенного груза (drop zone).","You are in the drop zone of the suspended load.","Siz asılı yükün düşmə zonasındasınız (drop zone)."],
+["Вы под крюком / на пути груза.","You are under the hook / in the load path.","Siz qarmağın altında / yükün yolundasınız."],["Вы под стрелой.","You are under the boom.","Siz oxun altındasınız."],
+["Вы между грузом и неподвижной конструкцией (защемление).","You are between the load and a fixed structure (crush point).","Siz yüklə hərəkətsiz konstruksiya arasındasınız (sıxılma)."],
+["Крановщик вас не видит: слишком далеко.","The operator cannot see you: too far.","Operator sizi görmür: çox uzaqdır."],
+["Крановщик вас не видит: обзор закрыт эстакадой.","The operator cannot see you: view blocked by the pipe rack.","Operator sizi görmür: görüşü estakada bağlayır."],
+["Нельзя отстропить: груз не опущен на основание.","Cannot unhook: the load is not landed.","Stropu açmaq olmaz: yük yerə qoyulmayıb."],
+["Готово! Груз установлен за {0}. Нарушений: {1}, жёстких посадок: {2}, срабатываний ОГП: {3}. Подайте «Конец работы».","Done! Load set in {0}. Violations: {1}, hard landings: {2}, LMI trips: {3}. Give “End of work”.","Hazırdır! Yük {0} ərzində qoyuldu. Pozuntu: {1}, sərt enmə: {2}, YMM işləməsi: {3}. «İşin sonu» siqnalını verin."],
+["Груз отстроплен.","Load unhooked.","Yükün stropu açıldı."],
+["Запрещено: угол ветви к вертикали {0}° > 60°. Возьмите стропы длиннее.","Not allowed: leg angle to vertical {0}° > 60°. Use longer slings.","Qadağandır: qolun şaquliyə bucağı {0}° > 60°. Daha uzun strop götürün."],
+["Застроплено: строп Ø{0} мм, ветви {1} м, угол {2}°. Отойдите из опасной зоны и командуйте подъём.","Slung: Ø{0} mm sling, legs {1} m, angle {2}°. Leave the danger zone and signal the lift.","Stroplandı: strop Ø{0} mm, qollar {1} m, bucaq {2}°. Təhlükəli zonadan çıxın və qaldırma siqnalı verin."],
+["Крюк не над грузом: смещение {0} м, над грузом {1} м (нужно {2}–{3} м).","Hook not over the load: offset {0} m, height above load {1} m (need {2}–{3} m).","Qarmaq yükün üstündə deyil: sürüşmə {0} m, yükdən hündürlük {1} m (lazımdır {2}–{3} m)."],
+["Посторонний рабочий входит в опасную зону! Подайте «Стоп» или «Опасность».","An unauthorised worker is entering the danger zone! Signal “Stop” or “Danger”.","Kənar işçi təhlükəli zonaya girir! «Dayan» və ya «Təhlükə» siqnalı verin."],
+["Посторонний в опасной зоне — сигнал «Стоп/Опасность» не подан за 3 с.","Intruder in the danger zone — no “Stop/Danger” within 3 s.","Təhlükəli zonada kənar şəxs — 3 s ərzində «Dayan/Təhlükə» verilmədi."],
+["Строп перегружен: WLL {0} т < {1} т. Груз опущен, подберите другой строп.","Sling overloaded: WLL {0} t < {1} t. Load lowered, choose another sling.","Strop artıq yüklənib: WLL {0} t < {1} t. Yük endirildi, başqa strop seçin."],
+["Строп перегружен! Подъём запрещён — подберите строп с WLL ≥ {0} т.","Sling overloaded! Lift prohibited — choose a sling with WLL ≥ {0} t.","Strop artıq yüklənib! Qaldırma qadağandır — WLL ≥ {0} t olan strop seçin."],
+["Груз оторван. Пробный подъём: остановите на 0,1–0,3 м и выдержите 3 с, проверьте строповку и тормоз.","Load is off the ground. Trial lift: stop at 0.1–0.3 m, hold 3 s, check slinging and brake.","Yük yerdən ayrıldı. Sınaq qaldırması: 0,1–0,3 m-də dayandırın, 3 s saxlayın, stropu və əyləci yoxlayın."],
+["Пробный подъём выполнен: строповка и тормоз в норме, можно продолжать.","Trial lift done: slinging and brake OK, you may continue.","Sınaq qaldırması edildi: strop və əyləc qaydasındadır, davam etmək olar."],
+["Не выполнен пробный подъём (остановка на 0,1–0,3 м с выдержкой 3 с).","No trial lift (stop at 0.1–0.3 m and hold 3 s).","Sınaq qaldırması edilməyib (0,1–0,3 m-də 3 s saxlama)."],
+["Жёсткая посадка груза! Опускайте медленнее у основания.","Hard landing! Lower more slowly near the ground.","Yük sərt endi! Yerə yaxın daha yavaş endirin."],
+["Режим «Медленно» включён: скорость движений 30 %.","“Slowly” mode on: 30 % speed.","«Yavaş» rejimi açıqdır: sürət 30 %."],["Режим «Медленно» выключен.","“Slowly” mode off.","«Yavaş» rejimi bağlıdır."],
+["Решётчатая стрела не телескопируется — сигнал не применяется.","A lattice boom does not telescope — signal not applicable.","Qəfəsli ox teleskopik deyil — siqnal tətbiq olunmur."],
+["Автокран стоит на опорах — передвижение запрещено.","The mobile crane is on outriggers — travel is not allowed.","Avtokran dayaqlar üzərindədir — hərəkət qadağandır."],
+["Край подготовленного основания — дальше ехать нельзя.","Edge of the prepared ground — cannot travel further.","Hazırlanmış meydançanın kənarı — daha getmək olmaz."],
+["Сигнал прекращён — крановщик остановил движение.","Signal stopped — the operator stopped the motion.","Siqnal kəsildi — operator hərəkəti dayandırdı."],
+["VR: отметьте чек-лист на пульте слева (пальцем), выберите строп, затем сигнал «Внимание» — руки в стороны.","VR: tick the checklist on the panel on your left (with a finger), choose a sling, then signal “Start” — arms out to the sides.","VR: soldakı pultda (barmaqla) yoxlama siyahısını qeyd edin, strop seçin, sonra «Diqqət» — qollar yana."],
+["ОГП: ПЕРЕГРУЗ — вылет увеличивать нельзя","LMI: OVERLOAD — do not increase radius","YMM: ARTIQ YÜK — radiusu artırmaq olmaz"],["Предупреждение: загрузка ≥ 90%","Warning: utilisation ≥ 90%","Xəbərdarlıq: yüklənmə ≥ 90%"],
+["Время {0} · нарушений {1} · жёстких посадок {2} · срабатываний ОГП {3} · аварийных стопов {4}","Time {0} · violations {1} · hard landings {2} · LMI trips {3} · emergency stops {4}","Vaxt {0} · pozuntu {1} · sərt enmə {2} · YMM işləməsi {3} · qəza dayanması {4}"],
+/* строп */
+["Угол ветви к вертикали","Leg angle to vertical","Qolun şaquliyə bucağı"],["WLL стропа","Sling WLL","Stropun WLL-i"],["запрещено (>60°)","prohibited (>60°)","qadağandır (>60°)"],["запрещено","prohibited","qadağandır"],
+["груз","load","yük"],["годится","suitable","uyğundur"],["не годится","not suitable","uyğun deyil"],["НЕ годится","NOT suitable","UYĞUN DEYİL"],
+/* отчёт */
+["Проверка перед подъёмом (план, строп, зона, ветер, опоры, оттяжки, связь, СИЗ)","Pre-lift check (plan, sling, zone, wind, outriggers, tag lines, comms, PPE)","Qaldırmadan əvvəl yoxlama (plan, strop, zona, külək, dayaqlar, dartı ipləri, əlaqə, FMV)"],
+["Подбор стропа: WLL ≥ массы груза, угол ≤ 60°","Sling selection: WLL ≥ load, angle ≤ 60°","Strop seçimi: WLL ≥ yük, bucaq ≤ 60°"],
+["Сигналы: «Внимание» перед движением, «Конец работы» после","Signals: “Start” before moving, “End of work” after","Siqnallar: hərəkətdən əvvəl «Diqqət», sonra «İşin sonu»"],
+["Line of Fire: не под грузом и не в зоне падения","Line of Fire: not under the load or in the drop zone","Line of Fire: yükün altında və düşmə zonasında deyil"],["Line of Fire: не под стрелой","Line of Fire: not under the boom","Line of Fire: oxun altında deyil"],
+["Line of Fire: вне зоны поворота противовеса","Line of Fire: outside the counterweight slew zone","Line of Fire: əks yükün dönmə zonasından kənarda"],["Line of Fire: не между грузом и конструкцией","Line of Fire: not between load and structure","Line of Fire: yüklə konstruksiya arasında deyil"],
+["Всегда в поле зрения крановщика","Always in the operator's view","Həmişə operatorun görüş sahəsində"],["Пробный подъём с выдержкой","Trial lift with hold","Saxlama ilə sınaq qaldırması"],
+["Ветер: остановка работ выше предела","Wind: work stopped above the limit","Külək: həddən yuxarı iş dayandırıldı"],["Реакция на постороннего в опасной зоне (≤ 3 с)","Reaction to an intruder in the danger zone (≤ 3 s)","Təhlükəli zonada kənar şəxsə reaksiya (≤ 3 s)"],
+["Плавная посадка груза","Smooth landing","Yükün yumşaq enməsi"],["Работа без срабатывания ОГП","No LMI trips","YMM işləmədən iş"],["Груз установлен в заданное место","Load set at the target","Yük təyin olunmuş yerə qoyuldu"],
+["Line of Fire: не у гусениц движущегося крана","Line of Fire: clear of moving crawler tracks","Line of Fire: hərəkət edən tırtıllardan uzaq"],
+["ЗАЧЁТ","PASS","KEÇDİ"],["НЕЗАЧЁТ","FAIL","KEÇMƏDİ"],["{0} · {1} баллов","{0} · {1} points","{0} · {1} bal"],
+["Время {0} · нарушений {1} · критичных пунктов не выполнено: {2}","Time {0} · violations {1} · critical items failed: {2}","Vaxt {0} · pozuntu {1} · yerinə yetirilməyən kritik bəndlər: {2}"],
+["Время {0} · нарушений {1} · критичных не выполнено: {2}","Time {0} · violations {1} · critical failed: {2}","Vaxt {0} · pozuntu {1} · kritik yerinə yetirilməyib: {2}"],
+["(критично)","(critical)","(kritik)"],["(крит.)","(crit.)","(krit.)"],["Последние нарушения:","Recent violations:","Son pozuntular:"],["время","time","vaxt"],
+/* HUD и пульт */
+["● в работе","● working","● işdə"],["● нужно «Внимание»","● need “Start”","● «Diqqət» lazımdır"],
+["Вылет {0} м · Крюк {1} м · Стрела {2} м","Radius {0} m · Hook {1} m · Boom {2} m","Radius {0} m · Qarmaq {1} m · Ox {2} m"],
+["Ветер {0} / {1} м/с","Wind {0} / {1} m/s","Külək {0} / {1} m/s"],["Груз {0} т / SWL {1} т","Load {0} t / SWL {1} t","Yük {0} t / SWL {1} t"],
+["Чек-лист","Checklist","Yoxlama"],["застроплено","slung","stroplanıb"],["пробный ✓","trial ✓","sınaq ✓"],
+["Жест: {0}","Gesture: {0}","Jest: {0}"],["Жест: —","Gesture: —","Jest: —"],["{0} · {1}","{0} · {1}","{0} · {1}"],
+["Л","L","Sol"],["П","R","Sağ"],["ладонь","palm","ovuc"],["палец","finger","barmaq"],["большой ↑","thumb ↑","baş barmaq ↑"],["большой ↓","thumb ↓","baş barmaq ↓"],["кулак","fist","yumruq"],["нет","none","yox"],
+["Пульт банксмена — нажмите пальцем","Banksman panel — press with a finger","Siqnalçı pultu — barmaqla basın"],
+["Строп Ø{0} мм ▸","Sling Ø{0} mm ▸","Strop Ø{0} mm ▸"],["Ветви {0} м ▸","Legs {0} m ▸","Qollar {0} m ▸"],["Отстропить","Unhook","Stropu aç"],["Застропить","Hook on","Strop bağla"],
+["Исходная","Home","Başlanğıc"],["Кран: {0} ▸","Crane: {0} ▸","Kran: {0} ▸"],["Язык: {0} ▸","Language: {0} ▸","Dil: {0} ▸"],
+["Угол {0}° · WLL {1} · груз {2} т — {3}","Angle {0}° · WLL {1} · load {2} t — {3}","Bucaq {0}° · WLL {1} · yük {2} t — {3}"],
+["Ходьба: шаги 3 м по взгляду. Застропить: левый кулак 1 с.","Walking: 3 m steps where you look. Hook on: left fist 1 s.","Yeriş: baxdığınız istiqamətdə 3 m addım. Strop: sol yumruq 1 s."],
+/* единицы */
+["{0} / {1} м/с","{0} / {1} m/s","{0} / {1} m/s"],["{0} м","{0} m","{0} m"],["{0} т","{0} t","{0} t"]
+];
+const TRX={},TRP=[];
+for(const e of TR){if(e[0].includes('{'))TRP.push({re:new RegExp('^'+e[0].replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{(\d)\}/g,'(.+?)')+'$'),e,order:(e[0].match(/\{(\d)\}/g)||[]).map(x=>+x[1])});else TRX[e[0]]=e;}
+TRP.sort((a,b)=>b.e[0].length-a.e[0].length);
+const TRC={en:new Map(),az:new Map()};
+function tr(s){if(LANG==='ru'||typeof s!=='string'||!s)return s;const C=TRC[LANG];if(C.has(s))return C.get(s);const li=LANGS.indexOf(LANG);let out=s;
+  const ex=TRX[s.trim()];if(ex)out=s.replace(s.trim(),ex[li]);
+  else for(const p of TRP){const m=s.match(p.re);if(m){const g=p.order.map((n,i)=>tr(m[i+1]));out=p.e[li].replace(/\{(\d)\}/g,(x,n)=>g[p.order.indexOf(+n)]);break;}}
+  if(C.size>3000)C.clear();C.set(s,out);return out;}
+window.tr=tr;
+const trLog=e=>{const i=e.indexOf(' ');return i<0?e:e.slice(0,i)+' '+tr(e.slice(i+1));};
 const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -239,6 +396,49 @@ const load=new THREE.Group();scene.add(load);
  for(const s of[-1,1]){const l=cyl(.12,.25,M(0xf5b800),load);l.position.set(s*2.2,1.38,0);}}
 const LOAD_H=2.6,LOAD_T=8,LMIN=11,LMAX=50;
 
+/* ====== Гусеничный кран Liebherr LR 1300.1 SX (300 т) — по техданным Liebherr 1006.02.07 (мм → м) ======
+   гусеницы 9670 × башмак 1200, колея 7000 (ширина 8200), шарнир стрелы 1700 вперёд / 2250 по высоте,
+   радиус хвоста 6990, плиты противовеса 6930 × 2100; решётчатая основная стрела 42 м (12+6+12+12) */
+const crawler=new THREE.Group();scene.add(crawler);crawler.visible=false;
+const LR={trackL:9.67,pad:1.2,gauge:7.0,tail:6.99,L:42,pivot:new THREE.Vector3(1.7,2.25,0)};
+for(const s of[-1,1]){const z=s*LR.gauge/2;
+  bxa(-LR.trackL/2+.6,LR.trackL/2-.6,.0,1.46,z-LR.pad/2,z+LR.pad/2,dark,crawler);
+  for(const x of[-LR.trackL/2+.65,LR.trackL/2-.65]){const w=cyl(.72,LR.pad+.02,blk,crawler);w.rotation.x=Math.PI/2;w.position.set(x,.73,z);}
+  for(let k=0;k<20;k++)bxa(-LR.trackL/2+.6+k*.43,-LR.trackL/2+.6+k*.43+.3,1.46,1.52,z-LR.pad/2,z+LR.pad/2,blk,crawler);
+  bxa(-LR.trackL/2+.9,LR.trackL/2-.9,.9,1.3,z-s*.62,z-s*.6,yel,crawler);}
+bxa(-2,2,.7,1.6,-LR.gauge/2+.6,LR.gauge/2-.6,dark,crawler);                       // центральная рама
+for(const x of[-3.1,2.3])bxa(x,x+.8,.9,1.9,-2.6,2.6,grey2,crawler);                 // противовес центральной рамы
+const upper2=new THREE.Group();crawler.add(upper2);
+{const r=cyl(1.7,.3,dark,upper2);r.position.y=1.75;}
+bxa(-5.2,2.6,1.9,3.1,-1.5,1.5,yel,upper2);                                        // поворотная платформа, ширина 3000
+bxa(-LR.tail,-4.9,1.95,4.75,-3.46,3.46,grey2,upper2);                              // задний противовес (плиты 14 т + 10 т)
+for(let y=2.5;y<4.75;y+=.55)bxa(-LR.tail-.01,-4.9,y,y+.04,-3.47,3.47,dark,upper2);
+bxa(-4.6,-1.4,3.1,4.2,-1.3,1.3,grey2,upper2);                                      // двигатель
+{const w=cyl(.55,2.2,dark,upper2);w.rotation.x=Math.PI/2;w.position.set(-2.4,3.0,0);const w2=cyl(.55,2.2,dark,upper2);w2.rotation.x=Math.PI/2;w2.position.set(-.6,2.7,0);}
+bxa(.6,2.5,2.1,4.25,-2.55,-1.55,yel,upper2);bxa(1.2,2.52,2.9,4.1,-2.5,-1.6,glass,upper2);bxa(.7,2.4,2.9,4.1,-2.58,-2.55,glass,upper2);   // кабина
+const AF=new THREE.Vector3(-1.2,8.6,0);                                             // вершина А-образной рамы
+for(const z of[-1.2,1.2]){for(const [x0,y0] of[[-3.6,3.1],[1.0,3.1]]){const a=new THREE.Vector3(x0,y0,z),b=new THREE.Vector3(AF.x,AF.y,z*.6);const m=box(.28,a.distanceTo(b),.28,yel,0,0,0,upper2);m.position.copy(a.clone().lerp(b,.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());}}
+const boomPivot2=new THREE.Group();boomPivot2.position.copy(LR.pivot);upper2.add(boomPivot2);
+{const L=LR.L,chords=[],lace=[];const sec=x=>{const t=Math.min(1,x/6,(L-x)/4);return .55+1.0*t;};   // половина сечения: 1,1 м у основания → 3,1 м в середине
+ for(const [sy,sz] of[[1,1],[1,-1],[-1,1],[-1,-1]])for(let x=0;x<L;x+=1.5){const h0=sec(x),h1=sec(Math.min(L,x+1.5));chords.push(new THREE.Vector3(x,sy*h0*.75,sz*h0*.6),new THREE.Vector3(Math.min(L,x+1.5),sy*h1*.75,sz*h1*.6));}
+ for(let x=0;x<L-.1;x+=1.5){const h0=sec(x),h1=sec(Math.min(L,x+1.5)),x1=Math.min(L,x+1.5);
+   for(const s of[1,-1]){lace.push(new THREE.Vector3(x,s*h0*.75,-h0*.6),new THREE.Vector3(x1,s*h1*.75,h1*.6));lace.push(new THREE.Vector3(x,-h0*.75,s*h0*.6),new THREE.Vector3(x1,h1*.75,s*h1*.6));}}
+ const cm=new THREE.LineBasicMaterial({color:0xf5b800}),lm=new THREE.LineBasicMaterial({color:0xd9a400});
+ boomPivot2.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(chords),cm));boomPivot2.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lace),lm));
+ for(const [sy,sz] of[[1,1],[1,-1],[-1,1],[-1,-1]]){const m=box(L,.16,.16,yel,L/2,sy*1.45*.75,sz*1.45*.6,boomPivot2);m.visible=true;}   // главные пояса (видимость в шлеме)
+ bxa(L-.2,L+.9,-.9,.7,-.6,.6,yel,boomPivot2);bxa(L+.88,L+.9,-.5,.5,-.5,.5,chev,boomPivot2);
+ for(let k=0;k<4;k++){const sv=cyl(.6,.07,dark,boomPivot2);sv.rotation.x=Math.PI/2;sv.position.set(L+.5,-.4,-.3+k*.2);}}
+const pendant=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),lineMat);scene.add(pendant);pendant.visible=false;
+const cabCam2=new THREE.Object3D();cabCam2.position.set(1.8,3.6,-2.05);upper2.add(cabCam2);
+/* Кинематика выбранного крана */
+const CRANES={
+  ltm:{name:'Liebherr LTM 1070-4.2',grp:crane,upper,boomPivot,cab:cabCam,tail:3.46,lofTail:4.6,luff:[12,78],travel:false,
+    tipLocal:e=>tip.set(10.7+e,-.1,0),swl:(R,L)=>swl(R,L),reset:{luff:46,L:20,rope:9,slew:.12}},
+  lr:{name:'Liebherr LR 1300.1 SX',grp:crawler,upper:upper2,boomPivot:boomPivot2,cab:cabCam2,tail:6.99,lofTail:8.2,luff:[30,82],travel:true,
+    tipLocal:()=>tip.set(LR.L+.5,-.95,0),swl:R=>R>40?0:Math.min(300,300*Math.pow(4.5/Math.max(R,4.5),1.1))*0.55,reset:{luff:62,L:42,rope:26,slew:.12}}};
+let CT='ltm',K=CRANES.ltm;
+try{const s=localStorage.getItem('bsCrane');if(CRANES[s]){CT=s;K=CRANES[s];}}catch(e){}
+
 /* Площадка подачи — эстакада трубопроводов с площадкой обслуживания */
 const tgtAng=2.15,tgtR=24,PLAT_H=9;
 const tgt=new THREE.Vector3(Math.cos(tgtAng)*tgtR,0,-Math.sin(tgtAng)*tgtR);
@@ -298,8 +498,9 @@ for(let i=0;i<5;i++){const g=G(-95+i*7,52);box(6,2.7,2.5,white,0,1.35,0,g);box(1
 // осветительные мачты
 for(const [x,z] of [[30,25],[-20,20],[35,-25],[-10,-60]]){const g=G(x,z);cyl(.12,12,grey,g).position.y=6;box(2.4,.8,.3,M(0x222222),0,12.2,0,g);box(1.5,.8,1.5,M(0xf5b800),0,.4,0,g);}
 // опасная зона поворота платформы крана: столбики с лентой
-{const pts=[];for(let a=0;a<=24;a++){const an=a/24*Math.PI*2;const x=Math.cos(an)*7.5,z=Math.sin(an)*7.5;pts.push(new THREE.Vector3(x,.9,z));const s=cyl(.04,.9,M(0xff6a00));s.position.set(x,.45,z);}
- scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xe5383b})));}
+const swingRing=new THREE.Group();scene.add(swingRing);
+{const pts=[];for(let a=0;a<=24;a++){const an=a/24*Math.PI*2;const x=Math.cos(an)*7.5,z=Math.sin(an)*7.5;pts.push(new THREE.Vector3(x,.9,z));const s=cyl(.04,.9,M(0xff6a00),swingRing);s.position.set(x,.45,z);}
+ swingRing.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xe5383b})));}
 // тягач с трейлером, экскаватор
 {const g=G(8,32,0);box(3,2.8,2.5,M(0x2f6690),-5,1.9,0,g);box(10,.4,2.5,grey,2,1.1,0,g);for(const x of[-5,-3,4,6])for(const z of[-1.1,1.1]){const w=cyl(.5,.4,blk,g);w.rotation.x=Math.PI/2;w.position.set(x,.5,z);}}
 {const g=G(-12,14,0.6);box(3,1,2.5,blk,0,.5,0,g);box(2.6,1.5,2.4,yel,0,1.8,0,g);const a=box(5,.4,.4,yel,2.6,2.8,0,g);a.rotation.z=.5;const b=box(3,.35,.35,yel,5.3,2.1,0,g);b.rotation.z=-1.1;}
@@ -321,8 +522,9 @@ box(.5,1.0,.3,M(0x2f6690),0,1.25,0,npc);box(.42,.8,.25,dark,0,.4,0,npc);
 /* ====== Состояние крана ====== */
 const S={};window.S=S;
 function reset(){
-  Object.assign(S,{slew:0.12,luff:THREE.MathUtils.degToRad(46),L:20,rope:9,
-    rate:{hoist:0,slew:0,luff:0,tele:0},cmd:'stop',pending:null,pendT:0,
+  for(const k in CRANES){CRANES[k].grp.visible=k===CT;}pendant.visible=CT==='lr';const RS=K.reset;
+  Object.assign(S,{slew:RS.slew,luff:THREE.MathUtils.degToRad(RS.luff),L:RS.L,rope:RS.rope,cx:0,slow:false,slowBtn:false,travSign:1,
+    rate:{hoist:0,slew:0,luff:0,tele:0,travel:0},cmd:'stop',pending:null,pendT:0,
     hookPos:null,hookVel:new THREE.Vector2(),attached:false,
     loadPos:pickup.clone().setY(0),loadVy:0,
     t:0,started:false,hard:0,lmi:0,estop:0,lmiOn:false,done:false,placeLoad:true,
@@ -344,23 +546,30 @@ const SIG=[
  ['teleIn','Втянуть стрелу','D','Другая рука на голове; рука вперёд, ладонь вниз, движение вниз'],
  ['stop','Стоп','Пробел','Правая рука поднята, ладонь вперёд'],
  ['estop','Опасность / аварийный стоп','X','Обе руки подняты вверх, ладони вперёд'],
- ['end','Конец работы','N','Руки сцеплены на уровне груди']];
+ ['end','Конец работы','N','Руки сцеплены на уровне груди'],
+ ['travF','Ехать вперёд (к сигнальщику)','T','Обе руки согнуты, ладони вверх, предплечья медленно движутся к себе'],
+ ['travB','Ехать назад (от сигнальщика)','G','Обе руки согнуты, ладони вниз, предплечья медленно движутся от себя'],
+ ['slow','Медленно','Z','Свободная ладонь неподвижно у руки, подающей сигнал (скорость 30 %)']];
 const NAMES=Object.fromEntries(SIG.map(s=>[s[0],s[1]]));
 const CHECKS=[['plan','Брифинг по плану подъёма и RAMS проведён'],['sling','Строп осмотрен: бирка, WLL, отметка о тщательной проверке (LOLER, ≤ 6 мес)'],['zone','Опасная зона ограждена, посторонних нет'],['wind','Ветер проверен по анемометру'],['outr','Опоры выдвинуты, под башмаками подкладки'],['tag','Оттяжки закреплены на грузе'],['radio','Связь с крановщиком проверена'],['ppe','Отличительный жилет сигнальщика, каска, перчатки']];
-$('chk').innerHTML=CHECKS.map(c=>'<label><input type="checkbox" data-c="'+c[0]+'">'+c[1]+'</label>').join('');
+function renderLists(){$('chk').innerHTML=CHECKS.map(c=>'<label><input type="checkbox" data-c="'+c[0]+'"'+(S.chk&&S.chk[c[0]]?' checked':'')+'>'+tr(c[1])+'</label>').join('');
+  $('sigHelp').innerHTML=SIG.map(x=>'<li><b>'+tr(x[1])+'</b> — '+tr(x[3])+'</li>').join('');
+  $('btns').innerHTML=SIG.map(([k,n,key])=>`<button data-k="${k}" title="${tr(SIG.find(x=>x[0]===k)[3])}" class="${k==='stop'||k==='estop'?'stop':''} ${k==='estop'||k==='start'||k==='slow'?'wide':''} ${(S.pending||S.cmd)===k||(k==='slow'&&S.slowBtn)?'on':''}">${tr(n)}<kbd>${tr(key)}</kbd></button>`).join('');}
+renderLists();
 $('chk').addEventListener('change',e=>{const c=e.target.dataset.c;if(c)S.chk[c]=e.target.checked;});
 const WIND_LIM=9.0; /* предел ветра по плану подъёма сценария */
-const MOTION=['hoist','lower','slewL','slewR','boomUp','boomDn','teleOut','teleIn'];
-$('sigHelp').innerHTML=SIG.map(x=>'<li><b>'+x[1]+'</b> — '+x[3]+'</li>').join('');
-$('btns').innerHTML=SIG.map(([k,n,key])=>`<button data-k="${k}" title="${SIG.find(x=>x[0]===k)[3]}" class="${k==='stop'||k==='estop'?'stop':''} ${k==='estop'||k==='start'?'wide':''}">${n}<kbd>${key}</kbd></button>`).join('');
+const MOTION=['hoist','lower','slewL','slewR','boomUp','boomDn','teleOut','teleIn','travF','travB'];
 $('btns').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCmd(b.dataset.k);});
-const KEYS={KeyB:'start',KeyN:'end',KeyQ:'hoist',KeyA:'lower',ArrowLeft:'slewL',ArrowRight:'slewR',KeyW:'boomUp',KeyS:'boomDn',KeyE:'teleOut',KeyD:'teleIn',Space:'stop',KeyX:'estop'};
+const KEYS={KeyB:'start',KeyN:'end',KeyQ:'hoist',KeyA:'lower',ArrowLeft:'slewL',ArrowRight:'slewR',KeyW:'boomUp',KeyS:'boomDn',KeyE:'teleOut',KeyD:'teleIn',Space:'stop',KeyX:'estop',KeyT:'travF',KeyG:'travB',KeyZ:'slow'};
 const WALK={KeyI:1,KeyJ:1,KeyK:1,KeyL:1},held={};
 addEventListener('keydown',e=>{if(WALK[e.code]){held[e.code]=1;return;}if(KEYS[e.code]){e.preventDefault();setCmd(KEYS[e.code]);}if(e.code==='KeyR')toggleHook();});
 addEventListener('keyup',e=>{delete held[e.code];});
 $('hookbtn').onclick=toggleHook;$('reset').onclick=reset;
 
 function setCmd(k,silent,sign){
+  if(k==='slow'){S.slowBtn=!S.slowBtn;document.querySelectorAll('#btns button[data-k="slow"]').forEach(b=>b.classList.toggle('on',S.slowBtn));msg(S.slowBtn?'Режим «Медленно» включён: скорость движений 30 %.':'Режим «Медленно» выключен.');return;}
+  if((k==='teleOut'||k==='teleIn')&&CT==='lr'){msg('Решётчатая стрела не телескопируется — сигнал не применяется.');return;}
+  if((k==='travF'||k==='travB')&&!K.travel){msg('Автокран стоит на опорах — передвижение запрещено.');return;}
   if(k==='start'){const miss=CHECKS.filter(c=>!S.chk[c[0]]).map(c=>c[1]);
     if(miss.length){violation('checklist','Не выполнена проверка перед подъёмом: '+miss[0]+(miss.length>1?' (и ещё '+(miss.length-1)+')':''));return;}
     if(S.wind>WIND_LIM){violation('wind','Ветер '+S.wind.toFixed(1)+' м/с выше предела '+WIND_LIM+' м/с — подъём не начинать.');return;}
@@ -369,29 +578,30 @@ function setCmd(k,silent,sign){
   else if(MOTION.includes(k)&&!S.startGiven){violation('nostart','Нет сигнала «Внимание / начало» — крановщик не начинает движение.');return;}
   else if(MOTION.includes(k)){const v=lofCheck();if(v){violation(v[0],v[1]);return;}}
   if(k==='slewL'||k==='slewR')S.slewSign=sign!==undefined?sign:slewSignFor(k);
-  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
-  $('cur').textContent=NAMES[k]||'—';
-  if(k==='estop'){S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;if(!silent)S.estop++;return;}
+  if(k==='travF'||k==='travB'){const b=bankXZ(),tow=Math.sign(b.x-S.cx)||1;S.travSign=k==='travF'?tow:-tow;}
+  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k===k||(b.dataset.k==='slow'&&S.slowBtn)));
+  $('cur').textContent=tr(NAMES[k])||'—';
+  if(k==='estop'){S.rate={hoist:0,slew:0,luff:0,tele:0,travel:0};S.cmd='stop';S.pending=null;if(!silent)S.estop++;return;}
   S.pending=k;S.pendT=0.6;  // реакция крановщика
 }
-function msg(t){$('msg').textContent=t;S.lastMsg=t;}
+function msg(t){$('msg').textContent=tr(t);S.lastMsg=t;}
 /* «влево/вправо» — относительно того, кто смотрит (банксмен / камера): крюк уходит в эту сторону экрана */
 function slewSignFor(k){const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;if(f.lengthSq()<1e-6)f.set(0,0,-1);f.normalize();
-  const right=new THREE.Vector3(-f.z,0,f.x),hp=S.hookPos||new THREE.Vector3(1,0,0),tan=new THREE.Vector3(hp.z,0,-hp.x);
+  const right=new THREE.Vector3(-f.z,0,f.x),hp=S.hookPos?S.hookPos.clone().sub(new THREE.Vector3(S.cx,0,0)):new THREE.Vector3(1,0,0),tan=new THREE.Vector3(hp.z,0,-hp.x);
   const want=k==='slewL'?right.negate():right;return want.dot(tan)>=0?1:-1;}
 function violation(code,text){
   const t=S.t||0,rt=S.rt||0;if(S.violActive[code]!==undefined&&rt-S.violActive[code]<4)return;S.violActive[code]=rt;
   S.viol++;S.vc[code]=(S.vc[code]||0)+1;S.violLog.unshift(fmt(t)+' '+text);S.violLog=S.violLog.slice(0,3);
-  $('viol').textContent='Нарушение: '+text;msg('Крановщик остановил движение: '+text);S.lastViol=text;S.lastViolT=rt;if(window.__beep)window.__beep(320,.35);
-  S.rate={hoist:0,slew:0,luff:0,tele:0};S.cmd='stop';S.pending=null;
-  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k==='stop'));$('cur').textContent='Стоп';
+  $('viol').textContent=tr('Нарушение: '+text);msg('Крановщик остановил движение: '+text);S.lastViol=text;S.lastViolT=rt;if(window.__beep)window.__beep(320,.35);
+  S.rate={hoist:0,slew:0,luff:0,tele:0,travel:0};S.cmd='stop';S.pending=null;
+  document.querySelectorAll('#btns button').forEach(b=>b.classList.toggle('on',b.dataset.k==='stop'||(b.dataset.k==='slow'&&S.slowBtn)));$('cur').textContent=tr('Стоп');
 }
 /* ====== Строп: EN 818-4, класс 8, 2 ветви; ветви крепятся к проушинам ±2,2 м ====== */
 const WLL1={10:3.15,13:5.3,16:8.0},LUG=2.2;
 function sling(){const d=+$('slD').value,len=+$('slL').value;const beta=len>LUG?Math.asin(LUG/len)*180/Math.PI:90;
   const k=beta<=45?1.4:beta<=60?1.0:0;return{d,len,beta,wll:WLL1[d]*k,drop:len>LUG?Math.sqrt(len*len-LUG*LUG):0};}
 function slingInfo(){const g=sling();const ok=g.beta<=60&&g.wll>=LOAD_T;
-  $('slInfo').innerHTML='Угол ветви к вертикали <b>'+g.beta.toFixed(0)+'°</b> · WLL стропа <b>'+(g.beta>60?'запрещено (>60°)':g.wll.toFixed(2)+' т')+'</b> · груз '+LOAD_T+' т — '+(ok?'<span style="color:#3ccf6e">годится</span>':'<span style="color:#ff6b6b">не годится</span>');}
+  $('slInfo').innerHTML=tr('Угол ветви к вертикали')+' <b>'+g.beta.toFixed(0)+'°</b> · '+tr('WLL стропа')+' <b>'+(g.beta>60?tr('запрещено (>60°)'):tr(g.wll.toFixed(2)+' т'))+'</b> · '+tr('груз')+' '+tr(LOAD_T+' т')+' — '+(ok?'<span style="color:#3ccf6e">'+tr('годится')+'</span>':'<span style="color:#ff6b6b">'+tr('не годится')+'</span>');}
 $('slD').onchange=slingInfo;$('slL').onchange=slingInfo;
 let SD=3.2;
 /* ====== Line of Fire: позиция банксмена ====== */
@@ -402,13 +612,15 @@ function lofCheck(){
   if(!S.hookPos)return null;
   const b=bankXZ(),hk=new THREE.Vector2(S.hookPos.x,S.hookPos.z),ld=new THREE.Vector2(S.loadPos.x,S.loadPos.z);
   const susp=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.05;
-  if(b.distanceTo(SLEWC)<4.6)return['tail','Вы в зоне поворота противовеса (радиус хвоста 3,46 м).'];
+  SLEWC.set(S.cx,0);
+  if(b.distanceTo(SLEWC)<K.lofTail)return['tail',CT==='lr'?'Вы в зоне поворота противовеса (радиус хвоста 6,99 м).':'Вы в зоне поворота противовеса (радиус хвоста 3,46 м).'];
+  if(CT==='lr'&&Math.abs(S.rate.travel)>0.02&&Math.abs(b.x-S.cx)<LR.trackL/2+3&&Math.abs(b.y)<LR.gauge/2+LR.pad/2+2)return['track','Вы у гусениц движущегося крана (зона наезда).'];
   if(susp&&b.distanceTo(ld)<4.5)return['drop','Вы в зоне падения подвешенного груза (drop zone).'];
   if(b.distanceTo(hk)<2.0)return['hook','Вы под крюком / на пути груза.'];
   if(segDist(b,SLEWC,hk)<1.6)return['boom','Вы под стрелой.'];
   const nearPlat=Math.abs(b.x-PLAT.x)<PLAT.half+1.6&&Math.abs(b.y-PLAT.z)<PLAT.half+1.6;
   if(susp&&nearPlat&&b.distanceTo(ld)<8)return['pinch','Вы между грузом и неподвижной конструкцией (защемление).'];
-  const cab=new THREE.Vector3();cabCam.getWorldPosition(cab);const c2=new THREE.Vector2(cab.x,cab.z);
+  const cab=new THREE.Vector3();K.cab.getWorldPosition(cab);const c2=new THREE.Vector2(cab.x,cab.z);
   if(b.distanceTo(c2)>55)return['sight','Крановщик вас не видит: слишком далеко.'];
   const pc=new THREE.Vector2(PLAT.x,PLAT.z);if(segDist(pc,c2,b)<PLAT.half-0.5&&b.distanceTo(pc)>PLAT.half)return['sight','Крановщик вас не видит: обзор закрыт эстакадой.'];
   return null;
@@ -442,9 +654,9 @@ function toggleHook(){
 const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 
 /* ====== Физика и управление ====== */
-const ACC={hoist:1.2,slew:.12,luff:.05,tele:.6},VMAX={hoist:1.1,slew:.1,luff:.045,tele:.5};
-function target(k){const r={hoist:0,slew:0,luff:0,tele:0};
-  ({hoist:()=>r.hoist=-1,lower:()=>r.hoist=1,slewL:()=>r.slew=S.slewSign,slewR:()=>r.slew=S.slewSign,boomUp:()=>r.luff=1,boomDn:()=>r.luff=-1,teleOut:()=>r.tele=1,teleIn:()=>r.tele=-1}[k]||(()=>{}))();return r;}
+const ACC={hoist:1.2,slew:.12,luff:.05,tele:.6,travel:.25},VMAX={hoist:1.1,slew:.1,luff:.045,tele:.5,travel:.4};
+function target(k){const r={hoist:0,slew:0,luff:0,tele:0,travel:0};
+  ({hoist:()=>r.hoist=-1,lower:()=>r.hoist=1,slewL:()=>r.slew=S.slewSign,slewR:()=>r.slew=S.slewSign,boomUp:()=>r.luff=1,boomDn:()=>r.luff=-1,teleOut:()=>r.tele=1,teleIn:()=>r.tele=-1,travF:()=>r.travel=S.travSign,travB:()=>r.travel=S.travSign}[k]||(()=>{}))();return r;}
 function step(dt){
   S.rt+=dt;
   if(!renderer.xr.isPresenting&&Object.keys(held).length){
@@ -481,19 +693,21 @@ function step(dt){
   if(S.lmiOn&&S.attached){if(tg.luff<0)tg.luff=0;if(tg.tele>0)tg.tele=0;}
   // у основания (отрыв и пробный подъём) крановщик работает «на ползучей» скорости 0,15 м/с
   const nearBase=S.attached&&(S.liftOff===null||!S.trialOK)&&S.loadPos.y-surfaceAt(S.loadPos.x,S.loadPos.z)<0.9;
-  for(const k in S.rate){const goal=tg[k]*(k==='hoist'&&nearBase?0.15:VMAX[k]);const d=goal-S.rate[k];const a=ACC[k]*dt*(goal===0?2:1);S.rate[k]+=Math.abs(d)<a?d:Math.sign(d)*a;}
+  for(const k in S.rate){const slowF=(S.slow||S.slowBtn)&&k!=='tele'?0.3:1,goal=tg[k]*(k==='hoist'&&nearBase?0.15:VMAX[k]*slowF);const d=goal-S.rate[k];const a=ACC[k]*dt*(goal===0?2:1);S.rate[k]+=Math.abs(d)<a?d:Math.sign(d)*a;}
   S.slew+=S.rate.slew*dt;
-  S.luff=THREE.MathUtils.clamp(S.luff+S.rate.luff*dt,THREE.MathUtils.degToRad(12),THREE.MathUtils.degToRad(78));
-  S.L=THREE.MathUtils.clamp(S.L+S.rate.tele*dt,LMIN,LMAX);
+  S.luff=THREE.MathUtils.clamp(S.luff+S.rate.luff*dt,THREE.MathUtils.degToRad(K.luff[0]),THREE.MathUtils.degToRad(K.luff[1]));
+  if(CT==='ltm')S.L=THREE.MathUtils.clamp(S.L+S.rate.tele*dt,LMIN,LMAX);
+  if(CT==='lr'){const nx=THREE.MathUtils.clamp(S.cx+S.rate.travel*dt,-14,4);if(nx!==S.cx+S.rate.travel*dt&&Math.abs(S.rate.travel)>0.01){S.rate.travel=0;if(MOTION.includes(S.cmd)&&S.cmd.startsWith('trav')){S.cmd='stop';msg('Край подготовленного основания — дальше ехать нельзя.');}}S.cx=nx;}
   S.rope=Math.max(2,S.rope+S.rate.hoist*dt);
   if(S.started)S.t+=dt;
 
-  upper.rotation.y=S.slew;boomPivot.rotation.z=S.luff;
-  const e=S.L-LMIN;SEC.forEach((m,i)=>m.position.x=m.userData.b+e*i/5);headG.position.x=10.2+e;
-  crane.updateMatrixWorld(true);
-  boomPivot.localToWorld(tip.set(10.7+e,-.1,0));
+  K.grp.position.x=S.cx;swingRing.position.x=S.cx;K.upper.rotation.y=S.slew;K.boomPivot.rotation.z=S.luff;
+  const e=S.L-LMIN;if(CT==='ltm'){SEC.forEach((m,i)=>m.position.x=m.userData.b+e*i/5);headG.position.x=10.2+e;}
+  K.grp.updateMatrixWorld(true);
+  K.boomPivot.localToWorld(K.tipLocal(e));
+  if(CT==='lr'){const a=upper2.localToWorld(AF.clone()),b2=boomPivot2.localToWorld(new THREE.Vector3(LR.L,.9,.4)),b3=boomPivot2.localToWorld(new THREE.Vector3(LR.L,.9,-.4));pendant.geometry.setFromPoints([a,b2,a.clone(),b3]);}
   // гидроцилиндр
-  {const a=new THREE.Vector3(1.35,2.35,.45),cl=Math.cos(S.luff),sl=Math.sin(S.luff),b=new THREE.Vector3(-2+6.1*cl+.48*sl,3.2+6.1*sl-.48*cl,.45);
+  if(CT==='ltm'){const a=new THREE.Vector3(1.35,2.35,.45),cl=Math.cos(S.luff),sl=Math.sin(S.luff),b=new THREE.Vector3(-2+6.1*cl+.48*sl,3.2+6.1*sl-.48*cl,.45);
    const m=a.clone().lerp(b,.5),ang=Math.atan2(b.y-a.y,b.x-a.x),half=a.distanceTo(b)/2;
    ramB.position.copy(a.clone().lerp(m,.5));ramB.scale.x=half;ramB.rotation.z=ang;ramR.position.copy(m.clone().lerp(b,.5));ramR.scale.x=half;ramR.rotation.z=ang;}
 
@@ -506,7 +720,7 @@ function step(dt){
   const dx=S.hookPos.x-tip.x,dz=S.hookPos.z-tip.z;
   let hy=tip.y-Math.sqrt(Math.max(S.rope*S.rope-dx*dx-dz*dz,0.01));
 
-    const Rr=Math.hypot(tip.x,tip.z);
+    const Rr=Math.hypot(tip.x-S.cx,tip.z);
   if(S.attached){
     const ground=surfaceAt(S.hookPos.x,S.hookPos.z);
     let ly=hy-SD-LOAD_H;
@@ -537,7 +751,7 @@ function step(dt){
   while(sp.length<8)sp.push(new THREE.Vector3(0,-50,0));slings.geometry.setFromPoints(sp);
 
   // ОГП
-  const q=S.attached?LOAD_T+0.6:0.6,W=swl(Rr,S.L),u=q/W;
+  const q=S.attached?LOAD_T+(CT==='lr'?1.5:0.6):(CT==='lr'?1.5:0.6),W=K.swl(Rr,S.L),u=q/W;
   S.lmiOn=S.attached&&S.loadPos.y>surfaceAt(S.loadPos.x,S.loadPos.z)+0.02&&u>=1;
   if(S.lmiOn&&!S._lmiPrev)S.lmi++;S._lmiPrev=S.lmiOn;
   return {Rr,W,u,q};
@@ -552,7 +766,7 @@ function report(){
    ['Сигналы: «Внимание» перед движением, «Конец работы» после',!n('nostart')&&S.usedStart&&S.usedEnd,true],
    ['Line of Fire: не под грузом и не в зоне падения',!n('drop')&&!n('hook'),true],
    ['Line of Fire: не под стрелой',!n('boom'),false],
-   ['Line of Fire: вне зоны поворота противовеса',!n('tail'),true],
+   [CT==='lr'?'Line of Fire: вне зоны поворота противовеса и движения гусениц':'Line of Fire: вне зоны поворота противовеса',!n('tail')&&!n('track'),true],
    ['Line of Fire: не между грузом и конструкцией',!n('pinch'),false],
    ['Всегда в поле зрения крановщика',!n('sight'),false],
    ['Пробный подъём с выдержкой',S.trialOK&&!n('trial'),false],
@@ -564,29 +778,29 @@ function report(){
   const crit=rows.filter(r=>r[2]&&!r[1]).length,minor=rows.filter(r=>!r[2]&&!r[1]).length;
   const score=Math.max(0,100-crit*25-minor*8),pass=crit===0&&score>=70;
   report.data={rows,crit,score,pass};if(window.__vrReport)window.__vrReport(report.data);
-  $('repBody').innerHTML='<p style="font-size:22px;font-weight:800" class="'+(pass?'ok':'bad')+'">'+(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+score+' баллов</p>'+
-   '<p style="font-size:13px;opacity:.8">Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных пунктов не выполнено: '+crit+'</p><table>'+
-   rows.map(r=>'<tr><td>'+r[0]+(r[2]?' <b>(критично)</b>':'')+'</td><td class="'+(r[1]?'ok':'bad')+'">'+(r[1]?'✓':'✗')+'</td></tr>').join('')+'</table>'+
-   (S.violLog.length?'<p style="font-size:13px">Последние нарушения:<br>'+S.violLog.join('<br>')+'</p>':'');
+  $('repBody').innerHTML='<p style="font-size:22px;font-weight:800" class="'+(pass?'ok':'bad')+'">'+tr((pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+score+' баллов')+'</p>'+
+   '<p style="font-size:13px;opacity:.8">'+tr('Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных пунктов не выполнено: '+crit)+'</p><table>'+
+   rows.map(r=>'<tr><td>'+tr(r[0])+(r[2]?' <b>'+tr('(критично)')+'</b>':'')+'</td><td class="'+(r[1]?'ok':'bad')+'">'+(r[1]?'✓':'✗')+'</td></tr>').join('')+'</table>'+
+   (S.violLog.length?'<p style="font-size:13px">'+tr('Последние нарушения:')+'<br>'+S.violLog.map(trLog).join('<br>')+'</p>':'');
   $('rep').hidden=false;
-  report.txt=(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' '+score+'/100, время '+fmt(S.t)+'\n'+rows.map(r=>(r[1]?'[+] ':'[-] ')+r[0]).join('\n');
+  report.txt=tr(pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' '+score+'/100, '+tr('время')+' '+fmt(S.t)+(CT==='lr'?' · LR 1300.1 SX':' · LTM 1070-4.2')+'\n'+rows.map(r=>(r[1]?'[+] ':'[-] ')+tr(r[0])).join('\n');
 }
 $('repBtn').onclick=report;
 $('repClose').onclick=()=>$('rep').hidden=true;
-$('repCopy').onclick=()=>{try{navigator.clipboard.writeText(report.txt||'');$('repCopy').textContent='Скопировано';}catch(e){}};
+$('repCopy').onclick=()=>{try{navigator.clipboard.writeText(report.txt||'');$('repCopy').textContent=tr('Скопировано');}catch(e){}};
 /* ====== Интерфейс ОГП ====== */
 let uiT=0;
 function ui(o){
-  $('vR').textContent=o.Rr.toFixed(1)+' м';$('vA').textContent=THREE.MathUtils.radToDeg(S.luff).toFixed(0)+'°';
-  $('vL').textContent=S.L.toFixed(1)+' м';$('vH').textContent=Math.max(0,S.hookPos.y).toFixed(1)+' м';
+  $('vR').textContent=tr(o.Rr.toFixed(1)+' м');$('vA').textContent=THREE.MathUtils.radToDeg(S.luff).toFixed(0)+'°';
+  $('vL').textContent=tr(S.L.toFixed(1)+' м');$('vH').textContent=tr(Math.max(0,S.hookPos.y).toFixed(1)+' м');
   $('vS').textContent=((THREE.MathUtils.radToDeg(S.slew)%360+360)%360).toFixed(0)+'°';
-  $('vWind').textContent=S.wind.toFixed(1)+' / '+WIND_LIM+' м/с';$('vWind').style.color=S.wind>WIND_LIM?'var(--red)':S.wind>WIND_LIM-1.5?'var(--y)':'';
-  $('vQ').textContent=o.q.toFixed(1)+' т';$('vW').textContent=o.W.toFixed(1)+' т';
+  $('vWind').textContent=tr(S.wind.toFixed(1)+' / '+WIND_LIM+' м/с');$('vWind').style.color=S.wind>WIND_LIM?'var(--red)':S.wind>WIND_LIM-1.5?'var(--y)':'';
+  $('vQ').textContent=tr(o.q.toFixed(1)+' т');$('vW').textContent=tr(o.W.toFixed(1)+' т');
   const p=Math.min(o.u*100,130);$('util').textContent=p.toFixed(0)+'%';
   const bar=$('ubar');bar.style.width=Math.min(p,100)+'%';bar.style.background=p>=100?'var(--red)':p>=90?'var(--y)':'var(--grn)';
-  $('lmi').textContent=S.lmiOn?'ОГП: ПЕРЕГРУЗ — вылет увеличивать нельзя':p>=90&&S.attached?'Предупреждение: загрузка ≥ 90%':'';
-  $('score').textContent=`Время ${fmt(S.t)} · нарушений ${S.viol} · жёстких посадок ${S.hard} · срабатываний ОГП ${S.lmi} · аварийных стопов ${S.estop}`;
-  const lv=lofCheck();$('viol').textContent=lv?'⚠ '+lv[1]:(S.violLog[0]?'Последнее нарушение: '+S.violLog[0]:'');
+  $('lmi').textContent=tr(S.lmiOn?'ОГП: ПЕРЕГРУЗ — вылет увеличивать нельзя':p>=90&&S.attached?'Предупреждение: загрузка ≥ 90%':'');
+  $('score').textContent=tr(`Время ${fmt(S.t)} · нарушений ${S.viol} · жёстких посадок ${S.hard} · срабатываний ОГП ${S.lmi} · аварийных стопов ${S.estop}`);
+  const lv=lofCheck();$('viol').textContent=lv?tr('⚠ '+lv[1]):(S.violLog[0]?tr('Последнее нарушение: {0}').replace('{0}','')+trLog(S.violLog[0]):'');
   drawHud(o,p);
 }
 
@@ -606,11 +820,12 @@ document.querySelectorAll('.views button[data-v]').forEach(b=>b.onclick=()=>setV
 let AC=null;
 window.__beep=(f=660,d=.2,n=1)=>{try{if(!AC)return;for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.connect(g);g.connect(AC.destination);
   const t0=AC.currentTime+i*(d+.08);g.gain.setValueAtTime(.25,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.start(t0);o.stop(t0+d);}}catch(e){}};
-function wrap(ctx,text,x,y,maxW,lh,maxLines){const words=String(text||'').split(' ');let line='',n=0;
+function wrap(ctx,text,x,y,maxW,lh,maxLines){const words=String(tr(text)||'').split(' ');let line='',n=0;
   for(const w of words){const t=line?line+' '+w:w;if(ctx.measureText(t).width>maxW&&line){ctx.fillText(line,x,y+n*lh);n++;line=w;if(n>=maxLines)return;}else line=t;}
   if(line&&n<maxLines)ctx.fillText(line,x,y+n*lh);}
 function mkPanel(w,h,pw,ph){const cv=document.createElement('canvas');cv.width=w;cv.height=h;const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));m.renderOrder=10;m.visible=false;return{cv,ctx:cv.getContext('2d'),tex,m,w,h,pw,ph};}
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));m.renderOrder=10;m.visible=false;
+  const ctx=cv.getContext('2d');const ft=ctx.fillText.bind(ctx);ctx.fillText=(t,x,y,mw)=>mw===undefined?ft(tr(String(t)),x,y):ft(tr(String(t)),x,y,mw);return{cv,ctx,tex,m,w,h,pw,ph};}
 
 /* HUD перед глазами */
 const H=mkPanel(1024,600,.72,.42);const hud=H.m;scene.add(hud);
@@ -624,7 +839,7 @@ function drawHud(o,p,force){if(!renderer.xr.isPresenting&&!force)return;const c=
   c.fillStyle='#eef0f2';c.fillText(`Груз ${o.q.toFixed(1)} т / SWL ${o.W.toFixed(1)} т`,470,176);
   c.fillStyle=p>=100?'#e5383b':p>=90?'#f5b800':'#3ccf6e';c.fillRect(24,196,Math.min(p,100)*9.7,24);c.strokeStyle='#888';c.lineWidth=2;c.strokeRect(24,196,970,24);
   const nC=CHECKS.filter(x=>S.chk[x[0]]).length;c.fillStyle=nC===CHECKS.length?'#3ccf6e':'#f5b800';c.font='30px sans-serif';
-  c.fillText(`Чек-лист ${nC}/${CHECKS.length}`+(S.attached?' · застроплено':'')+(S.trialOK?' · пробный ✓':''),24,262);
+  c.fillText(tr('Чек-лист')+` ${nC}/${CHECKS.length}`+(S.attached?' · '+tr('застроплено'):'')+(S.trialOK?' · '+tr('пробный ✓'):'')+(CT==='lr'?' · LR 1300.1 SX':''),24,262);
   c.fillStyle='#9fd3ff';c.fillText(gestureTxt||'Жест: —',24,306);c.font='26px sans-serif';c.fillStyle='#aab';c.fillText(handDbg,24,342);
   c.fillStyle='#eef0f2';c.font='30px sans-serif';wrap(c,S.lastMsg,24,392,975,38,3);
   if(S.lastViol&&S.rt-S.lastViolT<8){c.fillStyle='#ff6b6b';c.font='bold 30px sans-serif';wrap(c,'Нарушение: '+S.lastViol,24,520,975,36,2);}
@@ -637,19 +852,19 @@ const CHK_S=['Брифинг по плану подъёма / RAMS','Строп 
 const PB=[];CHECKS.forEach((c,i)=>PB.push({id:'c'+i,x:24,y:78+i*60,w:976,h:54}));
 PB.push({id:'slD',x:24,y:578,w:480,h:70},{id:'slL',x:520,y:578,w:480,h:70},
   {id:'hook',x:24,y:716,w:400,h:76},{id:'rep',x:440,y:716,w:270,h:76},{id:'reset',x:726,y:716,w:274,h:76},
-  {id:'mL',x:24,y:840,w:180,h:80},{id:'mF',x:218,y:840,w:180,h:80},{id:'mB',x:412,y:840,w:180,h:80},{id:'mR',x:606,y:840,w:180,h:80},{id:'mH',x:800,y:840,w:200,h:80});
+  {id:'mL',x:24,y:840,w:180,h:80},{id:'mF',x:218,y:840,w:180,h:80},{id:'mB',x:412,y:840,w:180,h:80},{id:'mR',x:606,y:840,w:180,h:80},{id:'mH',x:800,y:840,w:200,h:80},{id:'xcrane',x:24,y:930,w:640,h:56},{id:'lang',x:680,y:930,w:320,h:56});
 let pFlash={};
 function drawPanel(){const c=P.ctx;c.clearRect(0,0,1024,1024);c.fillStyle='rgba(21,24,28,.92)';c.fillRect(0,0,1024,1024);c.strokeStyle='#f5b800';c.lineWidth=4;c.strokeRect(2,2,1020,1020);
   c.fillStyle='#f5b800';c.font='bold 40px sans-serif';c.fillText('Пульт банксмена — нажмите пальцем',24,52);
-  const g=sling(),lbl={slD:'Строп Ø'+g.d+' мм ▸',slL:'Ветви '+String(g.len).replace('.',',')+' м ▸',hook:S.attached?'Отстропить':'Застропить',rep:'Итог',reset:'Сначала',mL:'◀ 3 м',mF:'▲ 3 м',mB:'▼ 3 м',mR:'▶ 3 м',mH:'Исходная'};
+  const g=sling(),lbl={slD:'Строп Ø'+g.d+' мм ▸',slL:'Ветви '+String(g.len).replace('.',',')+' м ▸',hook:S.attached?'Отстропить':'Застропить',rep:'Итог',reset:'Сначала',mL:'◀ 3 м',mF:'▲ 3 м',mB:'▼ 3 м',mR:'▶ 3 м',mH:'Исходная',xcrane:'Кран: '+(CT==='lr'?'LR 1300.1 SX':'LTM 1070-4.2')+' ▸',lang:'Язык: '+LANG.toUpperCase()+' ▸'};
   for(const b of PB){const on=b.id[0]==='c'&&S.chk[CHECKS[+b.id.slice(1)][0]];
     c.fillStyle=pFlash[b.id]>0?'#f5b800':on?'#1f4d2e':'#262b31';c.fillRect(b.x,b.y,b.w,b.h);c.strokeStyle='#3a4148';c.lineWidth=2;c.strokeRect(b.x,b.y,b.w,b.h);
     c.fillStyle=pFlash[b.id]>0?'#15181c':'#eef0f2';
-    if(b.id[0]==='c'){c.font='32px sans-serif';c.fillText((on?'☑ ':'☐ ')+CHK_S[+b.id.slice(1)],b.x+14,b.y+38);}
+    if(b.id[0]==='c'){c.font='32px sans-serif';c.fillText((on?'☑ ':'☐ ')+tr(CHK_S[+b.id.slice(1)]),b.x+14,b.y+38);}
     else{c.font='bold 34px sans-serif';c.fillText(lbl[b.id],b.x+16,b.y+b.h/2+12);}}
   const ok=g.beta<=60&&g.wll>=LOAD_T;c.font='28px sans-serif';c.fillStyle=ok?'#3ccf6e':'#ff6b6b';
   c.fillText('Угол '+g.beta.toFixed(0)+'° · WLL '+(g.beta>60?'запрещено':g.wll.toFixed(2)+' т')+' · груз '+LOAD_T+' т — '+(ok?'годится':'НЕ годится'),24,690);
-  c.fillStyle='#aab';c.font='26px sans-serif';c.fillText('Ходьба: шаги 3 м по направлению взгляда. Застропить также: левый кулак 1 с.',24,990);
+  c.fillStyle='#aab';c.font='26px sans-serif';c.font='22px sans-serif';c.fillText('Ходьба: шаги 3 м по взгляду. Застропить: левый кулак 1 с.',24,1012);
   P.tex.needsUpdate=true;}
 function cycleSel(id){const el=$(id);el.selectedIndex=(el.selectedIndex+1)%el.options.length;slingInfo();}
 function moveRig(dx,dz){const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3(-f.z,0,f.x);rig.position.addScaledVector(f,dz*3).addScaledVector(r,dx*3);}
@@ -658,6 +873,8 @@ function pressPanel(id){pFlash[id]=.25;if(window.__beep)window.__beep(1200,.05);
   else if(id==='slD'||id==='slL')cycleSel(id);else if(id==='hook')toggleHook();else if(id==='rep')report();else if(id==='reset')reset();
   else if(id==='mL')moveRig(-1,0);else if(id==='mR')moveRig(1,0);else if(id==='mF')moveRig(0,1);else if(id==='mB')moveRig(0,-1);
   else if(id==='mH'){rig.position.copy(BANK);}
+  else if(id==='xcrane'){setCrane(CT==='lr'?'ltm':'lr');}
+  else if(id==='lang'){setLang(LANGS[(LANGS.indexOf(LANG)+1)%3]);}
   drawPanel();}
 const pokeArm={left:true,right:true};
 function pokePanel(dt){let fl=false;for(const k in pFlash)if(pFlash[k]>0){pFlash[k]-=dt;fl=true;if(pFlash[k]<=0)drawPanel();}
@@ -672,9 +889,9 @@ function pokePanel(dt){let fl=false;for(const k in pFlash)if(pFlash[k]>0){pFlash
 const RP=mkPanel(1024,1024,.75,.75);scene.add(RP.m);
 const RCLOSE={x:362,y:920,w:300,h:80};
 window.__vrReport=(d,force)=>{if(!renderer.xr.isPresenting&&!force)return;const c=RP.ctx;c.fillStyle='rgba(21,24,28,.95)';c.fillRect(0,0,1024,1024);
-  c.fillStyle=d.pass?'#3ccf6e':'#ff6b6b';c.font='bold 54px sans-serif';c.fillText((d.pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+d.score+' баллов',24,70);
+  c.fillStyle=d.pass?'#3ccf6e':'#ff6b6b';c.font='bold 54px sans-serif';c.fillText(tr((d.pass?'ЗАЧЁТ':'НЕЗАЧЁТ')+' · '+d.score+' баллов'),24,70);
   c.font='26px sans-serif';c.fillStyle='#ccc';c.fillText('Время '+fmt(S.t)+' · нарушений '+S.viol+' · критичных не выполнено: '+d.crit,24,112);
-  d.rows.forEach((r,i)=>{c.fillStyle=r[1]?'#3ccf6e':'#ff6b6b';c.font=(r[2]?'bold ':'')+'25px sans-serif';const t=(r[1]?'✓ ':'✗ ')+r[0]+(r[2]?' (крит.)':'');
+  d.rows.forEach((r,i)=>{c.fillStyle=r[1]?'#3ccf6e':'#ff6b6b';c.font=(r[2]?'bold ':'')+'25px sans-serif';const t=(r[1]?'✓ ':'✗ ')+tr(r[0])+(r[2]?' '+tr('(крит.)'):'');
     c.fillText(t.length>72?t.slice(0,71)+'…':t,24,160+i*54);});
   c.fillStyle='#262b31';c.fillRect(RCLOSE.x,RCLOSE.y,RCLOSE.w,RCLOSE.h);c.fillStyle='#f5b800';c.font='bold 38px sans-serif';c.fillText('Закрыть',RCLOSE.x+70,RCLOSE.y+54);
   RP.tex.needsUpdate=true;const cp=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(cp);camera.getWorldQuaternion(cq);
@@ -717,6 +934,8 @@ function classify(r,l,head,right,hookP,rt){
   let onHead=false;if(l){onHead=l.w.distanceTo(head)<0.32;if(onHead)headLatchT=rt;}else onHead=rt-headLatchT<2.0; // левая на голове часто теряется трекингом
   if(rs==='open'&&ls==='open'&&above(r)&&above(l))return{k:'estop'};
   if(rs==='open'&&ls==='open'&&shoulder(r)&&shoulder(l)&&r.w.distanceTo(l.w)>0.8)return{k:'start'};
+  if(rs==='open'&&ls==='open'&&r.w.y<head.y-0.15&&l.w.y<head.y-0.15&&r.w.y>head.y-0.8&&l.w.y>head.y-0.8&&r.w.distanceTo(l.w)<0.8&&r.w.distanceTo(l.w)>0.22){
+    if(r.palm.y>0.5&&l.palm.y>0.5)return{k:'travF'};if(r.palm.y<-0.5&&l.palm.y<-0.5)return{k:'travB'};}
   if(r&&l&&r.c.distanceTo(l.c)<0.22&&r.w.y<head.y-0.25&&l.w.y<head.y-0.25&&rs!=='open'&&ls!=='open')return{k:'end'};
   if(onHead&&r){
     if(rs==='thumbUp')return{k:'boomUp'};if(rs==='thumbDown')return{k:'boomDn'};
@@ -724,10 +943,10 @@ function classify(r,l,head,right,hookP,rt){
     if(l)return{k:null};}
   if(rs==='open'&&above(r))return{k:'stop'};
   const pt=rs==='point'?r:ls==='point'&&!onHead?l:null;
-  if(pt){const d=pt.ptr;
-    if(pt===r&&d.y>0.7)return{k:'hoist'};if(pt===r&&d.y<-0.7)return{k:'lower'};
+  if(pt){const d=pt.ptr,oth=pt===r?l:r,slow=!!(oth&&oth.shape==='open'&&oth.w.distanceTo(pt.w)<0.35);
+    if(pt===r&&d.y>0.7)return{k:'hoist',slow};if(pt===r&&d.y<-0.7)return{k:'lower',slow};
     if(Math.abs(d.y)<0.55){const hz=new THREE.Vector3(d.x,0,d.z).normalize(),tan=new THREE.Vector3(hookP.z,0,-hookP.x).normalize();
-      return{k:hz.dot(right)>=0?'slewR':'slewL',sign:hz.dot(tan)>=0?1:-1};}}
+      return{k:hz.dot(right)>=0?'slewR':'slewL',sign:hz.dot(tan)>=0?1:-1,slow};}}
   return{k:null};}
 let gestureTxt='',handDbg='',gCand=null,gT=0,lastFired=null,fistT=0;
 const SH={open:'ладонь',point:'палец',thumbUp:'большой ↑',thumbDown:'большой ↓',fist:'кулак'};
@@ -735,11 +954,11 @@ function gestures(dt){
   const head=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(head);camera.getWorldQuaternion(cq);
   const right=new THREE.Vector3(1,0,0).applyQuaternion(cq);right.y=0;right.normalize();
   const r=pose(readHand(hands.right),'right'),l=pose(readHand(hands.left),'left');
-  const res=classify(r,l,head,right,S.hookPos||new THREE.Vector3(1,0,0),S.rt);const k=res.k;
-  handDbg='Л: '+(l?SH[l.shape]||'?':'нет')+'   П: '+(r?SH[r.shape]||'?':'нет');
+  const res=classify(r,l,head,right,S.hookPos?S.hookPos.clone().sub(new THREE.Vector3(S.cx,0,0)):new THREE.Vector3(1,0,0),S.rt);const k=res.k;S.slow=!!res.slow;
+  handDbg=tr('Л')+': '+tr(l?SH[l.shape]||'?':'нет')+'   '+tr('П')+': '+tr(r?SH[r.shape]||'?':'нет');
   // левый кулак 1 с — застропить/отстропить (правая рука опущена или не видна)
   if(l&&l.shape==='fist'&&k===null&&(!r||r.w.distanceTo(l.w)>0.35)&&l.w.distanceTo(head)>0.4){fistT+=dt;if(fistT>1){toggleHook();fistT=-2;}}else fistT=fistT<0?Math.min(0,fistT+dt):0;
-  gestureTxt='Жест: '+(k?NAMES[k]:'—');
+  gestureTxt=k?'Жест: '+NAMES[k]+(res.slow?' · '+NAMES.slow:''):'Жест: —';
   if(k!==gCand){gCand=k;gT=0;}else gT+=dt;
   if(k===null){if(gT>0.6){lastFired=null;if(MOTION.includes(S.pending||S.cmd)){setCmd('stop');msg('Сигнал прекращён — крановщик остановил движение.');}}}
   else if(gT>0.35&&k!==lastFired){lastFired=k;setCmd(k,false,res.sign);}
@@ -753,22 +972,38 @@ renderer.xr.addEventListener('sessionstart',()=>{
   msg('VR: отметьте чек-лист на пульте слева (пальцем), выберите строп, затем сигнал «Внимание» — руки в стороны.');});
 renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);hud.visible=false;P.m.visible=false;RP.m.visible=false;setView(view);});
 
+function setVRtxt(t){$('vrbox').dataset.ru=t;$('vrbox').textContent=tr(t);}
 if('xr' in navigator){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   if(ok){const b=VRButton.createButton(renderer,{optionalFeatures:['hand-tracking','local-floor']});b.style.position='static';b.style.marginTop='6px';$('vrbox').appendChild(b);}
-  else $('vrbox').textContent='VR недоступен в этом окне. Откройте страницу напрямую в браузере Quest 3.';
-}).catch(()=>{$('vrbox').textContent='VR недоступен в этом окне.';});}
-else $('vrbox').textContent='VR: откройте страницу в браузере Quest 3. Здесь — управление мышью и клавишами.';
+  else setVRtxt('VR недоступен в этом окне. Откройте страницу напрямую в браузере Quest 3.');
+}).catch(()=>{setVRtxt('VR недоступен в этом окне.');});}
+else setVRtxt('VR: откройте страницу в браузере Quest 3. Здесь — управление мышью и клавишами.');
 
 /* ====== Цикл ====== */
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
-reset();slingInfo();setView('bank');
+function setCrane(t){if(!CRANES[t])return;CT=t;K=CRANES[t];try{localStorage.setItem('bsCrane',t);}catch(e){}$('craneSel').value=t;$('ogpTitle').textContent=(window.tr?tr('ОГП'):'ОГП')+' · '+K.name;swingRing.scale.setScalar(t==='lr'?1.25:1);$('ogpNote').textContent=window.tr?tr(NOTE[t]):NOTE[t];reset();setView(view);if(typeof drawPanel==='function')try{drawPanel();}catch(e){}}
+const NOTE={ltm:'Таблица условная, по паспортным точкам (70 т на 2,5 м; 0,7 т на 48 м). Не для реального планирования подъёма.',lr:'Таблица условная: LR 1300.1 SX, макс. 300 т, основная стрела 42 м. Не для реального планирования подъёма.'};
+window.__setCrane=setCrane;$('craneSel').onchange=e=>setCrane(e.target.value);$('craneSel').value=CT;
+const STATIC=[],SKIP=new Set(['chk','btns','sigHelp','repBody','slInfo','msg','viol','score','cur','vrbox','vR','vA','vL','vH','vS','vWind','vQ','vW','util','lmi','ogpTitle','ogpNote','c']);
+(function walk(el){for(const n of el.childNodes){if(n.nodeType===3){if(/[А-Яа-яЁё]/.test(n.nodeValue))STATIC.push([n,n.nodeValue]);}else if(n.nodeType===1&&!SKIP.has(n.id)&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE')walk(n);}})(document.body);
+function setLang(l){if(!LANGS.includes(l))return;LANG=l;try{localStorage.setItem('bsLang',l);}catch(e){}
+  document.documentElement.lang=l;document.title=tr('Тренажёр банксмена');
+  for(const [n,ru] of STATIC)n.nodeValue=tr(ru);
+  renderLists();slingInfo();if(S.lastMsg)$('msg').textContent=tr(S.lastMsg);
+  if(!S.startGiven||true)$('cur').textContent=tr(NAMES[S.pending||S.cmd])||'—';
+  $('ogpTitle').textContent=tr('ОГП')+' · '+K.name;$('ogpNote').textContent=tr(NOTE[CT]);
+  if($('vrbox').dataset.ru)$('vrbox').textContent=tr($('vrbox').dataset.ru);
+  document.querySelectorAll('button[data-lang]').forEach(b=>b.classList.toggle('on',b.dataset.lang===l));
+  if(!$('rep').hidden)report();try{drawPanel();}catch(e){}}
+window.setLang=setLang;document.querySelectorAll('button[data-lang]').forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+setCrane(CT);slingInfo();setView('bank');setLang(LANG);
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05);
   if(renderer.xr.isPresenting){gestures(dt);pokePanel(dt);pokeReport();}
   const o=step(dt);if(scene.userData.flame)scene.userData.flame.scale.set(1+Math.sin(clock.elapsedTime*9)*.12,1+Math.sin(clock.elapsedTime*7)*.2,1);
-  if(view==='cab'&&!renderer.xr.isPresenting){cabCam.getWorldPosition(camera.position);camera.lookAt(S.hookPos);}
+  if(view==='cab'&&!renderer.xr.isPresenting){K.cab.getWorldPosition(camera.position);camera.lookAt(S.hookPos);}
   else if(!renderer.xr.isPresenting)controls.update();
   if(renderer.xr.isPresenting){const cp=new THREE.Vector3(),cq=new THREE.Quaternion();camera.getWorldPosition(cp);camera.getWorldQuaternion(cq);
     const fwd=new THREE.Vector3(0,-.35,-1).applyQuaternion(cq).normalize();hud.position.copy(cp).addScaledVector(fwd,1.1);hud.quaternion.copy(cq);}
